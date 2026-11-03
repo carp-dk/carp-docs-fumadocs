@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { BaseLayoutProps } from '@/components/m3e/layout';
 import { appName } from './shared';
-import { AccountTreeIcon, AppsIcon, AssignmentIcon, BoltIcon, BookIcon, BugIcon, BuildIcon, CallIcon, CodeIcon, DatabaseIcon, DatasetIcon, DownloadIcon, EcgHeartIcon, ExtensionIcon, FitnessTrackerIcon, HeadphonesIcon, HeartIcon, HubIcon, LocationIcon, MailIcon, MicIcon, MonitorHeartIcon, QuizIcon, SchoolIcon, SensorsIcon, StarIcon, StorageIcon, VitalSignsIcon, WatchIcon, WifiIcon } from '@/components/ui/icons';
+import { AccountTreeIcon, AppsIcon, AssignmentIcon, BluetoothConnectedIcon, BoltIcon, BookIcon, BugIcon, BuildIcon, CallIcon, CodeIcon, DatabaseIcon, DatasetIcon, DownloadIcon, EcgHeartIcon, ExtensionIcon, FitnessTrackerIcon, HeadphonesIcon, HeartIcon, HubIcon, LocationIcon, MailIcon, MicIcon, MonitorHeartIcon, QuizIcon, SchoolIcon, SensorsIcon, StarIcon, StorageIcon, VitalSignsIcon, WatchIcon, WifiIcon } from '@/components/ui/icons';
 import { BrandMark, DiscordIcon, GitHubIcon } from '@/components/ui/brand-icons';
 
 // Each Flutter package: docs section, pub.dev name and API reference. The category picks its
@@ -12,6 +12,7 @@ const packages: { text: string; name: string; summary: string; url: string; icon
   { text: 'Health', name: 'health', summary: 'Read and write health data from Android & iOS', url: '/docs/flutter-plugins/health', icon: <HeartIcon />, category: 'plugin' },
   { text: 'Research Package', name: 'research_package', summary: 'Surveys, informed consent and results in Flutter apps', url: '/docs/flutter-plugins/research-package', icon: <AssignmentIcon />, category: 'plugin' },
   { text: 'Debug Toolkit', name: 'carp_debug_flutter', summary: 'In-app debugging tools for Flutter apps', url: '/docs/flutter-plugins/debug-toolkit', icon: <BugIcon />, category: 'plugin' },
+  { text: 'Movesense Plus', name: 'movesense_plus', summary: 'Scan, connect and stream data from Movesense sensors', url: '/docs/flutter-plugins/movesense-plus', icon: <BluetoothConnectedIcon />, category: 'plugin' },
   { text: 'Context Sampling', name: 'carp_context_package', summary: 'Location, activity, mobility, weather and air quality', url: '/docs/sampling-packages/context', icon: <LocationIcon />, category: 'sampling' },
   { text: 'Survey Sampling', name: 'carp_survey_package', summary: 'Surveys and cognitive tests as app tasks', url: '/docs/sampling-packages/survey', icon: <QuizIcon />, category: 'sampling' },
   { text: 'Health Sampling', name: 'carp_health_package', summary: 'Health Connect and Apple Health data in a study', url: '/docs/sampling-packages/health', icon: <MonitorHeartIcon />, category: 'sampling' },

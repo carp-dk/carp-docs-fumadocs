@@ -1,0 +1,145 @@
+---
+title: Movesense Plus
+description: A Flutter plugin for Movesense sensors with scanning, connection status, typed sensor streams and raw MDS access.
+icon: BluetoothConnected
+---
+
+`movesense_plus` connects Flutter apps to the Movesense MD, Active HR+ and HR2 sensors over Bluetooth Low Energy (BLE). It bundles the Movesense mobile library (MDS) for Android and iOS, so there is no native SDK to set up.
+
+The plugin provides a typed API for scanning, connection status, device information, battery level and sensor streams. Raw MDS requests and subscriptions reach any other resource of the [Movesense API](https://www.movesense.com/docs/esw/api_reference/). The `Mds` and `MdsAsync` classes accept code written for the [`mdsflutter`](https://pub.dev/packages/mdsflutter) plugin.
+
+<Chips>
+<Chip href="https://pub.dev/packages/movesense_plus" icon="Package" tone="primary">pub.dev</Chip>
+<Chip href="https://pub.dev/documentation/movesense_plus/latest/" icon="Description" tone="tertiary">API reference</Chip>
+<Chip href="https://github.com/carp-dk/movesense_plus" icon="Code" tone="success">GitHub</Chip>
+</Chips>
+
+<Callout type="info" title="Changes in version 2.0">
+
+Version 2.0.0 is the plugin previously published as [`carp_movesense_flutter`](https://pub.dev/packages/carp_movesense_flutter). It has a new API and replaces the 1.x releases of `movesense_plus`, which were built on `mdsflutter`. To update an app, see [Migrate to 2.0](/docs/flutter-plugins/movesense-plus/migration).
+
+</Callout>
+
+## Features
+
+<Cards>
+<Card title="Scanning and connection" icon="Bluetooth">
+
+Scan for sensors that advertise the Movesense services, and connect to one from a scan result or by its address. Each `MovesenseDevice` reports its connection status as a stream.
+
+</Card>
+<Card title="Device status" icon="Battery">
+
+When a sensor connects, the plugin reads its model, firmware version and battery state, which is OK or low. Read system states, such as the connection to a strap, on demand.
+
+</Card>
+<Card title="Typed sensor streams" icon="Ecg">
+
+Heart rate with R-R intervals, ECG, nine-axis inertial measurement unit (IMU) samples and temperature arrive as typed Dart objects. Each stream subscribes on the sensor when you listen and unsubscribes when you cancel.
+
+</Card>
+<Card title="State events" icon="TouchApp">
+
+Get an event each time a system state changes, for example when the user taps the sensor. The sensor allows only one subscription at a time to the motion states: movement, tap, double tap and free fall.
+
+</Card>
+<Card title="MDS requests" icon="Code">
+
+Send GET, PUT, POST and DELETE requests to any resource of the Movesense API, or subscribe to it. Responses and notifications arrive as raw JSON.
+
+</Card>
+<Card title="mdsflutter compatibility" icon="Sync">
+
+The static `Mds` and `MdsAsync` classes match the `mdsflutter` API, so most code written for that plugin needs only a new import.
+
+</Card>
+</Cards>
+
+## Supported sensors
+
+The plugin supports three Movesense sensors. After a sensor connects, `deviceType` gives its model as a `MovesenseDeviceType` value. The plugin derives it from the hardware type, the `hw` field of the sensor's `/Info` resource:
+
+| Sensor | Device type | Hardware type | Temperature sensor |
+| --- | --- | --- | --- |
+| Movesense MD | `md` | `A1` | Yes |
+| Movesense Active HR+ | `hrPlus` | `H3` | Yes |
+| Movesense HR2 | `hr2` | `H4` | No |
+
+For any other hardware type, and while the device information is missing, `deviceType` is `unknown`. `MovesenseDeviceType` also has a `flash` value for the Movesense FLASH sensor, which the plugin does not detect automatically.
+
+The plugin documents its [temperature stream](/docs/flutter-plugins/movesense-plus/sensor-data#stream-temperature) for the Movesense MD only.
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Dart SDK | 3.12 or later |
+| Flutter | 3.44 or later |
+| Android | API level 24 (Android 7.0) or later |
+| iOS | 15.0 or later |
+| macOS | Not supported. The plugin registers, but `startScan()` and `connect()` throw a `PlatformException`, and requests and subscriptions fail with an `MdsError`. |
+| Sensor | A Movesense MD, Active HR+ or HR2 |
+| Testing | A physical phone. The bundled Movesense library has no `x86_64` build for Android emulators and no build for the iOS simulator on Apple silicon Macs. |
+
+See [Installation](/docs/flutter-plugins/movesense-plus/installation) for the platform setup.
+
+To collect Movesense data in a CARP Mobile Sensing (CAMS) study, see [Movesense Sampling Package](/docs/sampling-packages/movesense).
+
+<Callout type="warning" title="Conflict with carp_movesense_package">
+
+`carp_movesense_package` 3.1.0 depends on `carp_movesense_flutter`, which bundles the same Movesense library as `movesense_plus`. With Swift Package Manager, an iOS app with both plugins does not build, so an app that uses `carp_movesense_package` 3.1.0 must not depend on `movesense_plus`.
+
+To find sensors in such an app, see [Find the sensor](/docs/sampling-packages/movesense/connecting#find-the-sensor).
+
+</Callout>
+
+## How it works
+
+The plugin's Dart classes run in your app, and its native code talks to the sensor through MDS:
+
+```mermaid
+flowchart LR
+    App["<b>Your app</b><br/>Movesense and<br/>MovesenseDevice"] <--> Native["<b>Native plugin code</b><br/>Android and iOS, with<br/>the bundled MDS"]
+    Native <-->|BLE| Sensor["<b>Movesense sensor</b><br/>MD, Active HR+ or HR2"]
+```
+
+- **Your app:** uses a [`Movesense`](https://pub.dev/documentation/movesense_plus/latest/movesense_plus/Movesense-class.html) client to start scans and send raw MDS requests. A [`MovesenseDevice`](https://pub.dev/documentation/movesense_plus/latest/movesense_plus/MovesenseDevice-class.html) for each sensor connects to it and gives its status and typed streams.
+- **Native plugin code:** runs the BLE scan, filtered to the Movesense services, and passes connections, requests and subscriptions to MDS. The plugin bundles MDS for Android and iOS.
+- **Movesense sensor:** answers requests and sends notifications for the resources that the app subscribes to.
+
+A connected `MovesenseDevice` has typed streams for common resources and raw access to the rest:
+
+```dart
+// Typed: heart rate and R-R intervals from /Meas/HR
+device.hr.listen((hr) => print('${hr.average} bpm, R-R ${hr.rrData} ms'));
+
+// Raw: accelerometer at 52 Hz as JSON strings
+device.subscribe('/Meas/Acc/52').listen(print);
+```
+
+`hr` turns each `/Meas/HR` notification into a [`MovesenseHR`](https://pub.dev/documentation/movesense_plus/latest/movesense_plus/MovesenseHR-class.html), while `subscribe()` emits each notification as a JSON string.
+
+## Next steps
+
+<Cards>
+<Card title="Installation" href="/docs/flutter-plugins/movesense-plus/installation" icon="Download">
+
+Add the plugin and configure Android and iOS for Bluetooth.
+
+</Card>
+<Card title="Quickstart" href="/docs/flutter-plugins/movesense-plus/quickstart" icon="Bolt">
+
+Build an app that prints the heart rate from a sensor.
+
+</Card>
+<Card title="Connecting a device" href="/docs/flutter-plugins/movesense-plus/connecting" icon="Bluetooth">
+
+Scan for sensors, connect to one and follow its status.
+
+</Card>
+<Card title="Sensor data" href="/docs/flutter-plugins/movesense-plus/sensor-data" icon="Monitoring">
+
+Stream heart rate, ECG, IMU and temperature data.
+
+</Card>
+</Cards>

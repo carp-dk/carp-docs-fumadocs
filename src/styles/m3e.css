@@ -312,8 +312,17 @@ m3e-nav-menu, m3e-nav-menu-item:not(:defined), m3e-card:not(:defined) { display:
 .docs-card-grid > :nth-child(4n+4) .docs-card-icon:not([data-tone]) { --docs-tone: var(--docs-warning); --docs-tone-container: var(--docs-warning-container); }
 .docs-card-description { margin-top: 8px; color: var(--color-fd-muted-foreground); }
 .docs-card-description p { margin: 0; }
+/* Colourful grids (<Cards colorful>, on the docs home page) cycle through eight pairs: after the
+   four above come pink, teal, lime and coral. The order keeps similar hues apart in two columns
+   and in one. */
+.docs-card-grid[data-colorful] > :nth-child(8n+5) .docs-card-icon:not([data-tone]) { --docs-tone: var(--docs-icon-pink); --docs-tone-container: var(--docs-icon-pink-container); }
+.docs-card-grid[data-colorful] > :nth-child(8n+6) .docs-card-icon:not([data-tone]) { --docs-tone: var(--docs-icon-teal); --docs-tone-container: var(--docs-icon-teal-container); }
+.docs-card-grid[data-colorful] > :nth-child(8n+7) .docs-card-icon:not([data-tone]) { --docs-tone: var(--docs-icon-lime); --docs-tone-container: var(--docs-icon-lime-container); }
+.docs-card-grid[data-colorful] > :nth-child(8n+8) .docs-card-icon:not([data-tone]) { --docs-tone: var(--docs-icon-coral); --docs-tone-container: var(--docs-icon-coral-container); }
 .docs-heading { display: flex; align-items: center; gap: 8px; scroll-margin-top: 24px; }
-.docs-heading > a { color: inherit; text-decoration: none; }
+/* Long identifiers in a heading, such as package or file names, wrap instead of pushing the copy
+   button past a phone-width page. */
+.docs-heading > a { min-width: 0; overflow-wrap: anywhere; color: inherit; text-decoration: none; }
 .docs-heading-copy { opacity: 0; --m3e-icon-button-icon-size: 16px; }
 .docs-heading:hover .docs-heading-copy, .docs-heading-copy:focus-within { opacity: 1; }
 .docs-code-block { position: relative; margin-block: 24px; font-size: 13px; }

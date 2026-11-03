@@ -75,6 +75,17 @@
   --docs-warning-container: #ffeeda;
   --docs-on-warning-container: #432c00;
 
+  /* Icon roles: the four extra hues of colourful card grids (<Cards colorful>), pink (H350),
+     teal (H195), lime (H115) and coral (H40). Symbols at T40 (chroma 42), containers at T92. */
+  --docs-icon-pink: #8e466d;
+  --docs-icon-pink-container: #ffe0ec;
+  --docs-icon-teal: #006a68;
+  --docs-icon-teal-container: #d0eeec;
+  --docs-icon-lime: #5d6307;
+  --docs-icon-lime-container: #eaebc4;
+  --docs-icon-coral: #944929;
+  --docs-icon-coral-container: #ffe2d8;
+
   /* Shell, brand and utility roles. */
   --docs-navigation: #eef1f6;
   --docs-heading: #001d32;
@@ -174,6 +185,16 @@
   --docs-on-warning: #432c00;
   --docs-warning-container: #3e2e12;
   --docs-on-warning-container: #ffdeae;
+
+  /* Icon roles: symbols at T80, containers at T25. */
+  --docs-icon-pink: #ffafd6;
+  --docs-icon-pink-container: #562f43;
+  --docs-icon-teal: #6bd7d5;
+  --docs-icon-teal-container: #044342;
+  --docs-icon-lime: #c6cd6b;
+  --docs-icon-lime-container: #3b3e11;
+  --docs-icon-coral: #ffb599;
+  --docs-icon-coral-container: #5a301f;
 
   --docs-navigation: #0b0f12;
   --docs-heading: #ebf1fa;

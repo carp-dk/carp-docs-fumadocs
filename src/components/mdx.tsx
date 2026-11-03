@@ -33,8 +33,10 @@ export function Card({ title, href, icon, tone, children, className, variant = '
   </M3eCard>;
 }
 
-export function Cards(props: ComponentProps<'div'>) {
-  return <div {...props} className={cn('docs-card-grid', props.className)} />;
+// A colourful grid cycles its icons through eight tonal pairs instead of four, for the docs
+// home page (see m3e.css).
+export function Cards({ colorful, className, ...props }: ComponentProps<'div'> & { colorful?: boolean }) {
+  return <div {...props} data-colorful={colorful ? '' : undefined} className={cn('docs-card-grid', className)} />;
 }
 
 function heading(level: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') {

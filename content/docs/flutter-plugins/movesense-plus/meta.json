@@ -1,0 +1,7 @@
+{
+  "title": "Movesense Plus",
+  "description": "movesense_plus",
+  "icon": "BluetoothConnected",
+  "root": true,
+  "pages": ["index", "installation", "quickstart", "---Guides---", "connecting", "device-status", "sensor-data", "mds-requests", "---Advanced---", "testing", "---Reference---", "migration", "changelog", "---Links---", "[pub.dev](https://pub.dev/packages/movesense_plus)", "[API reference](https://pub.dev/documentation/movesense_plus/latest/)", "[GitHub](https://github.com/carp-dk/movesense_plus)"]
+}

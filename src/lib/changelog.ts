@@ -17,6 +17,7 @@ export const changelogSources: Record<string, ChangelogSource> = {
   'flutter-plugins/health': { package: 'health', repo: 'carp-dk/carp-health-flutter', branch: 'main', file: 'CHANGELOG.md' },
   'flutter-plugins/debug-toolkit': { package: 'carp_debug_flutter', repo: 'carp-dk/carp_debug_flutter', branch: 'main', file: 'CHANGELOG.md' },
   'flutter-plugins/research-package': { package: 'research_package', repo: 'carp-dk/research.package', branch: 'master', file: 'CHANGELOG.md' },
+  'flutter-plugins/movesense-plus': { package: 'movesense_plus', repo: 'carp-dk/movesense_plus', branch: 'main', file: 'CHANGELOG.md' },
   'sampling-packages/apple-watch': { package: 'carp_aware_package', repo: 'carp-dk/carp_aware_package', branch: 'main', file: 'CHANGELOG.md' },
   'sampling-packages/context': { package: 'carp_context_package', repo: 'carp-dk/carp.sensing-flutter', branch: 'main', file: 'packages/carp_context_package/CHANGELOG.md' },
   'sampling-packages/connectivity': { package: 'carp_connectivity_package', repo: 'carp-dk/carp.sensing-flutter', branch: 'main', file: 'packages/carp_connectivity_package/CHANGELOG.md' },

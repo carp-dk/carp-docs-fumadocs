@@ -64,6 +64,7 @@ samples included, use American spelling.
 | Health | `content/docs/flutter-plugins/health` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
+| Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
 | Context Sampling | `content/docs/sampling-packages/context` | `carp_context_package` |
 | Survey Sampling | `content/docs/sampling-packages/survey` | `carp_survey_package` |
 | Health Sampling | `content/docs/sampling-packages/health` | `carp_health_package` |
@@ -285,7 +286,7 @@ Use bold for:
 | watchOS, iOS, macOS, iPhone, Xcode | WatchOS, IOS, XCode | Also at the start of a sentence. |
 | Swift Package Manager, CocoaPods, Android Studio | SwiftPM, SPM | The vendors' spelling, in full every time. |
 | Flutter, Dart, pub.dev | Pub.dev | pub.dev is always lowercase and never in backticks. |
-| participant | user, subject | A person in a CARP study. Health and Debug Toolkit pages say "the user" for the person using the app. Keep "user" in API terms such as user task (`UserTask`). |
+| participant | user, subject | A person in a CARP study. Health, Debug Toolkit and Movesense Plus pages say "the user" for the person using the app. Keep "user" in API terms such as user task (`UserTask`). |
 | study protocol, then protocol | — | — |
 | measure, measurement | — | A measure says what to collect (`Measure`); a measurement is one collected data point (`Measurement`). Never swap them. |
 | data endpoint, data manager, sampling package, trigger, task, deployment, primary device | Data Endpoint | Lowercase in prose. Use the class name in backticks only for the API itself. |
@@ -558,6 +559,15 @@ These rules override the general rules for pages in that section.
 - Write tool names as bold UI labels in prose (**Environment & Servers**, **Shared Preferences**,
   **Database**, **Device & App**, **Logs & Errors**). Headings and Card titles use "and" instead of "&".
 
+### Movesense Plus
+
+- `movesense_plus` is a standalone Flutter plugin, so these pages use no CARP study terms. The person using
+  the app is "the user", the Movesense device is "the sensor" and the device the app runs on is "the phone".
+- Write "R-R interval", and expand Bluetooth Low Energy (BLE) and the Movesense mobile library (MDS) at their
+  first use on each page.
+- `carp_movesense_package` 3.1.0 depends on `carp_movesense_flutter`, the earlier name of this plugin. Both
+  bundle the Movesense library, so an app must not depend on both: iOS builds with Swift Package Manager fail.
+
 ### Apple Watch Sensing
 
 - The package supports iOS and watchOS only.
@@ -802,6 +812,8 @@ Define a study protocol, deploy it and start sampling.
 | `tone`, `variant` | Do not set. Icon colors cycle by position: primary, tertiary, success, warning. |
 
 - Always put Cards in `<Cards>`, a two-column grid that becomes one column on phones.
+- On the docs home page (`content/docs/index.mdx`), write `<Cards colorful>`: the icons cycle through eight
+  colors instead of four, adding pink, teal, lime and coral. Do not use `colorful` on other pages.
 - Write props in the order `title`, `href`, `icon`, and use the block form above: the body on its own line
   between blank lines.
 - The body is one sentence of about 10 words that ends with a period: imperative for a task, a noun phrase for
@@ -934,6 +946,7 @@ navbar's Introduction entry differ; list such differences instead of changing th
 | Mobile Sensing | `Sensors` |
 | Health | `Heart` |
 | Debug Toolkit | `Bug` |
+| Movesense Plus | `BluetoothConnected` |
 | Research Package | `Assignment` |
 | Context Sampling | `Location` |
 | Survey Sampling | `Quiz` |
@@ -963,7 +976,8 @@ gyroscope and other motion data), `TouchApp` (taps and buttons), `HowToReg` (inf
 ### Available icons
 
 `AccountTree`, `Air`, `AltRoute`, `Android`, `Apps`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `ArrowUp`,
-`Assignment`, `Battery`, `Bloodtype`, `Bluetooth`, `Bolt`, `Book`, `Bug`, `Build`, `CalendarMonth`, `Call`,
+`Assignment`, `Battery`, `Bloodtype`, `Bluetooth`, `BluetoothConnected`, `Bolt`, `Book`, `Bug`, `Build`,
+`CalendarMonth`, `Call`,
 `CellTower`, `Check`, `CheckCircle`, `Checklist`, `ChevronDown`, `Clipboard`, `Cloud`, `Code`, `Copy`,
 `Database`, `Dataset`, `Delete`, `Description`, `DirectionsWalk`, `Download`, `Ecg`, `EcgHeart`, `Edit`,
 `EditNote`, `Error`, `Extension`, `ExternalLink`, `FactCheck`, `Fence`, `FileText`, `FitnessTracker`,
