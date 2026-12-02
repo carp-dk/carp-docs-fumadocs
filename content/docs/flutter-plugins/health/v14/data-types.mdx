@@ -1,0 +1,460 @@
+---
+title: Data types
+description: Every HealthDataType with its default unit and its availability on Apple Health and Google Health Connect, plus the supported workout types.
+icon: Dataset
+---
+
+`HealthDataType` defines the data types, and `dataTypeToUnit` gives each one a default `HealthDataUnit`. `health` 14.0.0 has 156 types, 33 of them on both platforms:
+
+- **iOS:** 146 types. Besides the common types, HealthKit has single nutrients, ECGs, audiograms, the user's characteristics, and data on mobility, running and hearing.
+- **Android:** 43 types. Health Connect adds total calories, speed, activity intensity, skin temperature and sleep sessions.
+
+<Callout type="info" title="Changes in 14.0.0">
+
+`health` 14.0.0 adds 45 data types and six units. It also brings `MINDFULNESS` to Android and `SLEEP_UNKNOWN` to iOS, and removes `TOTAL_CALORIES_BURNED` from iOS. See [Upgrading from 13.x](/docs/flutter-plugins/health/upgrading).
+
+</Callout>
+
+## Platform type lists
+
+`dataTypeKeysIOS` and `dataTypeKeysAndroid` list the types of each platform. `isDataTypeAvailable()` checks a type against the list of the platform that the app runs on. To get the types of the current platform, filter `HealthDataType.values` with it:
+
+```dart
+final types = [
+  for (final type in HealthDataType.values)
+    if (health.isDataTypeAvailable(type)) type,
+];
+```
+
+The lists are the same on every device. A type that needs a newer iOS version, or a Health Connect feature that the device lacks, throws when you read it. A read of several types then fails as a whole, so leave such types out.
+
+For the feature checks, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+To ask for access to every type of the platform, request READ access for the whole list. Leave the types marked read-only in [Health data types](#health-data-types) out of WRITE and READ_WRITE requests. On iOS, `requestAuthorization()` throws for WRITE access to the types that HealthKit lets apps only read.
+
+For the Health Connect permissions of each type, see [Android](/docs/flutter-plugins/health/platform-setup/android).
+
+## Health data types
+
+In the table, a version such as iOS 16.0 or later marks a type that needs that iOS version. On an earlier version, a read of the type throws a `HealthPlatformException` with `HealthErrorCode.notSupported`. A write returns `false`, and permission requests leave the type out.
+
+On Android, `MINDFULNESS`, `SKIN_TEMPERATURE` and `ACTIVITY_INTENSITY` also need a Health Connect feature on the device. Without it, and on a platform marked No, reads and writes of the type throw a `HealthException` with `HealthErrorCode.notSupported`.
+
+`writeAudiogram()` and `writeInsulinDelivery()` throw an `UnsupportedError` on Android, and `writeActivityIntensity()` on iOS. For these errors, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+Read-only in a platform column marks a type that the plugin can read but not write on that platform. For a type whose comment names a write method, use that method. `writeHealthData()` throws an `ArgumentError` or returns `false` for most of these types.
+
+The table lists every `HealthDataType` with its default unit and platforms:
+
+| Data type | Unit | Apple Health | Google Health Connect | Comments |
+| --- | --- | --- | --- | --- |
+| `ACTIVE_ENERGY_BURNED` | `KILOCALORIE` | Yes | Yes | — |
+| `ACTIVITY_INTENSITY` | `MINUTE` | No | Yes | Check `isActivityIntensityAvailable()` before use, and write it with `writeActivityIntensity()`. |
+| `APPLE_MOVE_TIME` | `SECOND` | Read-only | No | — |
+| `APPLE_SLEEPING_BREATHING_DISTURBANCES` | `COUNT` | iOS 18.0 or later, read-only | No | — |
+| `APPLE_STAND_HOUR` | `HOUR` | Read-only | No | The value is HealthKit's `HKCategoryValueAppleStandHour`, 0 (`stood`) or 1 (`idle`), not a number of hours. |
+| `APPLE_STAND_TIME` | `SECOND` | Read-only | No | — |
+| `APPLE_WALKING_STEADINESS` | `PERCENT` | Read-only | No | — |
+| `ATRIAL_FIBRILLATION_BURDEN` | `PERCENT` | iOS 16.0 or later, read-only | No | — |
+| `AUDIOGRAM` | `DECIBEL_HEARING_LEVEL` | Yes | No | Write it with `writeAudiogram()`. |
+| `BASAL_BODY_TEMPERATURE` | `DEGREE_CELSIUS` | Yes | No | — |
+| `BASAL_ENERGY_BURNED` | `KILOCALORIE` | Yes | Yes | On Android, this is the basal metabolic rate in kilocalories per day, not an amount of energy. |
+| `BIRTH_DATE` | `NO_UNIT` | Read-only | No | A characteristic: the birth date in seconds since 1970 |
+| `BLOOD_ALCOHOL_CONTENT` | `PERCENT` | Yes | No | — |
+| `BLOOD_GLUCOSE` | `MILLIGRAM_PER_DECILITER` | Yes | Yes | — |
+| `BLOOD_OXYGEN` | `PERCENT` | Yes | Yes | On Android, a percentage from 0 to 100; on iOS, a fraction from 0 to 1 |
+| `BLOOD_PRESSURE_DIASTOLIC` | `MILLIMETER_OF_MERCURY` | Yes | Yes | Write it with `writeBloodPressure()`. |
+| `BLOOD_PRESSURE_SYSTOLIC` | `MILLIMETER_OF_MERCURY` | Yes | Yes | Write it with `writeBloodPressure()`. |
+| `BLOOD_TYPE` | `NO_UNIT` | Read-only | No | A characteristic: HealthKit's `HKBloodType` raw value |
+| `BODY_FAT_PERCENTAGE` | `PERCENT` | Yes | Yes | On Android, a percentage from 0 to 100; on iOS, a fraction from 0 to 1 |
+| `BODY_MASS_INDEX` | `NO_UNIT` | Yes | Read-only | On Android, the plugin computes it from the latest `HEIGHT` and each `WEIGHT` in the time range, without a UUID or source. |
+| `BODY_TEMPERATURE` | `DEGREE_CELSIUS` | Yes | Yes | — |
+| `BODY_WATER_MASS` | `KILOGRAM` | No | Yes | — |
+| `CROSS_COUNTRY_SKIING_SPEED` | `METER_PER_SECOND` | iOS 18.0 or later | No | — |
+| `CYCLING_CADENCE` | `REVOLUTION_PER_MINUTE` | iOS 17.0 or later, read-only | Read-only | On Android, it needs the `READ_EXERCISE` permission. |
+| `CYCLING_FUNCTIONAL_THRESHOLD_POWER` | `WATT` | iOS 17.0 or later | No | — |
+| `CYCLING_SPEED` | `METER_PER_SECOND` | iOS 17.0 or later | No | — |
+| `DIETARY_BIOTIN` | `GRAM` | Yes | No | — |
+| `DIETARY_CAFFEINE` | `GRAM` | Yes | No | — |
+| `DIETARY_CALCIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_CARBS_CONSUMED` | `GRAM` | Yes | No | — |
+| `DIETARY_CHLORIDE` | `GRAM` | Yes | No | — |
+| `DIETARY_CHOLESTEROL` | `GRAM` | Yes | No | — |
+| `DIETARY_CHROMIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_COPPER` | `GRAM` | Yes | No | — |
+| `DIETARY_ENERGY_CONSUMED` | `KILOCALORIE` | Yes | No | — |
+| `DIETARY_FAT_MONOUNSATURATED` | `GRAM` | Yes | No | — |
+| `DIETARY_FAT_POLYUNSATURATED` | `GRAM` | Yes | No | — |
+| `DIETARY_FAT_SATURATED` | `GRAM` | Yes | No | — |
+| `DIETARY_FATS_CONSUMED` | `GRAM` | Yes | No | — |
+| `DIETARY_FIBER` | `GRAM` | Yes | No | — |
+| `DIETARY_FOLATE` | `GRAM` | Yes | No | — |
+| `DIETARY_IODINE` | `GRAM` | Yes | No | — |
+| `DIETARY_IRON` | `GRAM` | Yes | No | — |
+| `DIETARY_MAGNESIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_MANGANESE` | `GRAM` | Yes | No | — |
+| `DIETARY_MOLYBDENUM` | `GRAM` | Yes | No | — |
+| `DIETARY_NIACIN` | `GRAM` | Yes | No | — |
+| `DIETARY_PANTOTHENIC_ACID` | `GRAM` | Yes | No | — |
+| `DIETARY_PHOSPHORUS` | `GRAM` | Yes | No | — |
+| `DIETARY_POTASSIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_PROTEIN_CONSUMED` | `GRAM` | Yes | No | — |
+| `DIETARY_RIBOFLAVIN` | `GRAM` | Yes | No | — |
+| `DIETARY_SELENIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_SODIUM` | `GRAM` | Yes | No | — |
+| `DIETARY_SUGAR` | `GRAM` | Yes | No | — |
+| `DIETARY_THIAMIN` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_A` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_B12` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_B6` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_C` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_D` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_E` | `GRAM` | Yes | No | — |
+| `DIETARY_VITAMIN_K` | `GRAM` | Yes | No | — |
+| `DIETARY_ZINC` | `GRAM` | Yes | No | — |
+| `DISTANCE_CROSS_COUNTRY_SKIING` | `METER` | iOS 18.0 or later | No | — |
+| `DISTANCE_CYCLING` | `METER` | Yes | No | — |
+| `DISTANCE_DELTA` | `METER` | No | Yes | The distance of any activity. On iOS, use the distance type of the activity, such as `DISTANCE_WALKING_RUNNING`. |
+| `DISTANCE_DOWNHILL_SNOW_SPORTS` | `METER` | Yes | No | — |
+| `DISTANCE_PADDLE_SPORTS` | `METER` | iOS 18.0 or later | No | — |
+| `DISTANCE_ROWING` | `METER` | iOS 18.0 or later | No | — |
+| `DISTANCE_SKATING_SPORTS` | `METER` | iOS 18.0 or later | No | — |
+| `DISTANCE_SWIMMING` | `METER` | Yes | No | — |
+| `DISTANCE_WALKING_RUNNING` | `METER` | Yes | No | — |
+| `DISTANCE_WHEELCHAIR` | `METER` | Yes | No | — |
+| `ELECTROCARDIOGRAM` | `VOLT` | Read-only | No | Recorded by an Apple Watch |
+| `ELECTRODERMAL_ACTIVITY` | `SIEMEN` | Yes | No | — |
+| `ENVIRONMENTAL_AUDIO_EXPOSURE` | `DECIBEL_A_WEIGHTED_SOUND_PRESSURE_LEVEL` | Yes | No | A write needs an `endTime` after its `startTime`. |
+| `ENVIRONMENTAL_SOUND_REDUCTION` | `DECIBEL_A_WEIGHTED_SOUND_PRESSURE_LEVEL` | iOS 16.0 or later | No | — |
+| `ESTIMATED_WORKOUT_EFFORT_SCORE` | `APPLE_EFFORT_SCORE` | iOS 18.0 or later | No | A score from 0 to 10 |
+| `EXERCISE_TIME` | `MINUTE` | Read-only | No | — |
+| `FLIGHTS_CLIMBED` | `COUNT` | Yes | Yes | — |
+| `FORCED_EXPIRATORY_VOLUME` | `LITER` | Yes | No | HealthKit's `forcedExpiratoryVolume1` (FEV1) |
+| `FORCED_VITAL_CAPACITY` | `LITER` | Yes | No | — |
+| `GENDER` | `NO_UNIT` | Read-only | No | A characteristic: HealthKit's `HKBiologicalSex` raw value |
+| `HEADACHE_MILD` | `MINUTE` | Yes | No | — |
+| `HEADACHE_MODERATE` | `MINUTE` | Yes | No | — |
+| `HEADACHE_NOT_PRESENT` | `MINUTE` | Yes | No | — |
+| `HEADACHE_SEVERE` | `MINUTE` | Yes | No | — |
+| `HEADACHE_UNSPECIFIED` | `MINUTE` | Yes | No | — |
+| `HEADPHONE_AUDIO_EXPOSURE` | `DECIBEL_A_WEIGHTED_SOUND_PRESSURE_LEVEL` | Yes | No | A write needs an `endTime` after its `startTime`. |
+| `HEART_RATE` | `BEATS_PER_MINUTE` | Yes | Yes | — |
+| `HEART_RATE_RECOVERY_ONE_MINUTE` | `BEATS_PER_MINUTE` | iOS 16.0 or later | No | — |
+| `HEART_RATE_VARIABILITY_RMSSD` | `MILLISECOND` | No | Yes | — |
+| `HEART_RATE_VARIABILITY_SDNN` | `MILLISECOND` | Yes | No | Recorded by an Apple Watch |
+| `HEIGHT` | `METER` | Yes | Yes | — |
+| `HIGH_HEART_RATE_EVENT` | `NO_UNIT` | Read-only | No | Recorded by an Apple Watch |
+| `INHALER_USAGE` | `COUNT` | Yes | No | — |
+| `INSULIN_DELIVERY` | `INTERNATIONAL_UNIT` | Yes | No | Write it with `writeInsulinDelivery()`. |
+| `IRREGULAR_HEART_RATE_EVENT` | `NO_UNIT` | Read-only | No | Recorded by an Apple Watch |
+| `LEAN_BODY_MASS` | `KILOGRAM` | Yes | Yes | — |
+| `LOW_HEART_RATE_EVENT` | `NO_UNIT` | Read-only | No | Recorded by an Apple Watch |
+| `MENSTRUATION_FLOW` | `NO_UNIT` | Yes | Yes | Write it with `writeMenstruationFlow()`. |
+| `MINDFULNESS` | `MINUTE` | Yes | Yes | On Android, check `isMindfulnessSessionAvailable()` before use. To write a typed session, use `writeMindfulnessSession()`. |
+| `NUMBER_OF_ALCOHOLIC_BEVERAGES` | `COUNT` | Yes | No | — |
+| `NUMBER_OF_TIMES_FALLEN` | `COUNT` | Yes | No | — |
+| `NUTRITION` | `NO_UNIT` | Yes | Yes | A meal and its nutrients. Write it with `writeMeal()`. |
+| `PADDLE_SPORTS_SPEED` | `METER_PER_SECOND` | iOS 18.0 or later | No | — |
+| `PEAK_EXPIRATORY_FLOW` | `LITER_PER_MINUTE` | Yes | No | HealthKit's `peakExpiratoryFlowRate` |
+| `PERIPHERAL_PERFUSION_INDEX` | `PERCENT` | Yes | No | — |
+| `PHYSICAL_EFFORT` | `KILOCALORIE_PER_HOUR_KILOGRAM` | iOS 17.0 or later | No | — |
+| `POWER` | `WATT` | iOS 17.0 or later, read-only | Read-only | On Android, the power of any exercise; on iOS, cycling power |
+| `PUSH_COUNT` | `COUNT` | Yes | No | Wheelchair pushes |
+| `RESPIRATORY_RATE` | `RESPIRATIONS_PER_MINUTE` | Yes | Yes | — |
+| `RESTING_HEART_RATE` | `BEATS_PER_MINUTE` | Yes | Yes | — |
+| `ROWING_SPEED` | `METER_PER_SECOND` | iOS 18.0 or later | No | — |
+| `RUNNING_GROUND_CONTACT_TIME` | `MILLISECOND` | iOS 16.0 or later | No | — |
+| `RUNNING_POWER` | `WATT` | iOS 16.0 or later | No | — |
+| `RUNNING_SPEED` | `METER_PER_SECOND` | iOS 16.0 or later | No | — |
+| `RUNNING_STRIDE_LENGTH` | `METER` | iOS 16.0 or later | No | — |
+| `RUNNING_VERTICAL_OSCILLATION` | `METER` | iOS 16.0 or later | No | — |
+| `SEXUAL_ACTIVITY` | `NO_UNIT` | Yes | Yes | Write it with `writeSexualActivity()`. |
+| `SIX_MINUTE_WALK_TEST_DISTANCE` | `METER` | Yes | No | — |
+| `SKIN_TEMPERATURE` | `DEGREE_CELSIUS` | No | Yes | Check `isSkinTemperatureAvailable()` before use. |
+| `SLEEP_ASLEEP` | `MINUTE` | Yes | Yes | Asleep in an unknown stage: Health Connect's `STAGE_TYPE_SLEEPING` and HealthKit's `asleepUnspecified` |
+| `SLEEP_AWAKE` | `MINUTE` | Yes | Yes | — |
+| `SLEEP_AWAKE_IN_BED` | `MINUTE` | No | Yes | On iOS, `writeSleepSession()` saves a stage of this type as `SLEEP_AWAKE`. |
+| `SLEEP_DEEP` | `MINUTE` | Yes | Yes | On iOS 15, which lacks this stage, a write is stored as `SLEEP_ASLEEP`. |
+| `SLEEP_IN_BED` | `MINUTE` | Yes | No | — |
+| `SLEEP_LIGHT` | `MINUTE` | Yes | Yes | HealthKit's `asleepCore`. On iOS 15, which lacks this stage, a write is stored as `SLEEP_ASLEEP`. |
+| `SLEEP_OUT_OF_BED` | `MINUTE` | No | Yes | On iOS, `writeSleepSession()` leaves the time of a stage of this type out of `SLEEP_IN_BED`. |
+| `SLEEP_REM` | `MINUTE` | Yes | Yes | On iOS 15, which lacks this stage, a write is stored as `SLEEP_ASLEEP`. |
+| `SLEEP_SESSION` | `MINUTE` | No | Yes | A whole sleep session, in whole minutes |
+| `SLEEP_UNKNOWN` | `MINUTE` | Read-only | Yes | On Android, this is Health Connect's `STAGE_TYPE_UNKNOWN`. On iOS, it holds the sleep values that no other sleep type covers: none in current HealthKit, only values that Apple adds later. |
+| `SLEEP_WRIST_TEMPERATURE` | `DEGREE_CELSIUS` | iOS 16.0 or later, read-only | No | HealthKit's `appleSleepingWristTemperature` |
+| `SPEED` | `METER_PER_SECOND` | No | Yes | The speed of any exercise. On iOS, use the speed type of the activity, such as `WALKING_SPEED`. |
+| `STAIR_ASCENT_SPEED` | `METER_PER_SECOND` | Yes | No | — |
+| `STAIR_DESCENT_SPEED` | `METER_PER_SECOND` | Yes | No | — |
+| `STEPS` | `COUNT` | Yes | Yes | — |
+| `SWIMMING_STROKE_COUNT` | `COUNT` | Yes | No | — |
+| `TIME_IN_DAYLIGHT` | `MINUTE` | iOS 17.0 or later | No | — |
+| `TOTAL_CALORIES_BURNED` | `KILOCALORIE` | No | Yes | Active and basal energy together. On iOS, read `ACTIVE_ENERGY_BURNED` and `BASAL_ENERGY_BURNED`. |
+| `UNDERWATER_DEPTH` | `METER` | iOS 16.0 or later | No | Recorded by an Apple Watch with a depth gauge, such as Apple Watch Ultra |
+| `UV_INDEX` | `COUNT` | iOS 16.0 or later | No | — |
+| `VO2_MAX` | `MILLILITER_PER_KILOGRAM_PER_MINUTE` | Yes | Yes | On Android, `writeHealthData()` returns `false` for a value outside 0 to 100. |
+| `WAIST_CIRCUMFERENCE` | `METER` | Yes | No | — |
+| `WALKING_ASYMMETRY_PERCENTAGE` | `PERCENT` | Read-only | No | — |
+| `WALKING_DOUBLE_SUPPORT_PERCENTAGE` | `PERCENT` | Yes | No | — |
+| `WALKING_HEART_RATE` | `BEATS_PER_MINUTE` | Read-only | No | — |
+| `WALKING_SPEED` | `METER_PER_SECOND` | Yes | No | On Android, use `SPEED`, which has the same unit. |
+| `WALKING_STEP_LENGTH` | `METER` | Yes | No | — |
+| `WATER` | `LITER` | Yes | Yes | — |
+| `WATER_TEMPERATURE` | `DEGREE_CELSIUS` | iOS 16.0 or later | No | Recorded by an Apple Watch with a water temperature sensor, such as Apple Watch Ultra |
+| `WEIGHT` | `KILOGRAM` | Yes | Yes | — |
+| `WORKOUT` | `NO_UNIT` | Yes | Yes | Write it with `writeWorkoutData()`. See [Workouts](#workouts). |
+| `WORKOUT_EFFORT_SCORE` | `APPLE_EFFORT_SCORE` | iOS 18.0 or later | No | A score from 0 to 10 |
+| `WORKOUT_ROUTE` | `NO_UNIT` | Yes | Yes | On Android, the exercise route of a workout. Write it with `startWorkoutRoute()`, `insertWorkoutRouteData()` and `finishWorkoutRoute()`. |
+
+The `DIETARY_*` types are single nutrients on iOS. On Android, nutrients are part of a `NUTRITION` meal.
+
+`BIRTH_DATE`, `GENDER` and `BLOOD_TYPE` are HealthKit characteristics, not samples. A read returns one data point with the read's time range as its dates, and the value 0 when the user has not set it.
+
+## Workout types
+
+`HealthWorkoutActivityType` names the type of a workout. For the fields of a workout, see [Workouts](#workouts).
+
+Writing a workout type that the platform does not have throws a `HealthException` with `HealthErrorCode.notSupported` before anything is written. For example, `ARCHERY` throws on Android, `DANCING` on iOS and `WALKING_TREADMILL` on both.
+
+Some names share one HealthKit or Health Connect workout type. Reads give one name for each shared type, whatever name the workout was written with. On Android, these names are `DANCING`, `SKIING` and `WHEELCHAIR`; on iOS, they are `RUNNING`, `CLIMBING` and `SWIMMING`.
+
+On iOS, the workout's metadata refines the name. An indoor run reads as `RUNNING_TREADMILL`, and a swim with a pool or open water location reads as `SWIMMING_POOL` or `SWIMMING_OPEN_WATER`. A HealthKit or Health Connect workout type that the plugin has no name for reads as `OTHER`.
+
+The table lists every workout type and the platforms that have it:
+
+| Workout type | Apple Health | Google Health Connect | Comments |
+| --- | --- | --- | --- |
+| `AMERICAN_FOOTBALL` | Yes | Yes | — |
+| `ARCHERY` | Yes | No | — |
+| `AUSTRALIAN_FOOTBALL` | Yes | Yes | — |
+| `BADMINTON` | Yes | Yes | — |
+| `BARRE` | Yes | No | — |
+| `BASEBALL` | Yes | Yes | — |
+| `BASKETBALL` | Yes | Yes | — |
+| `BIKING` | Yes | Yes | On iOS, HealthKit's `cycling` |
+| `BIKING_STATIONARY` | No | Yes | — |
+| `BOWLING` | Yes | No | — |
+| `BOXING` | Yes | Yes | — |
+| `CALISTHENICS` | No | Yes | — |
+| `CARDIO_DANCE` | Yes | Yes | On Android, stored and read back as `DANCING` |
+| `CLIMBING` | Yes | No | — |
+| `COOLDOWN` | Yes | No | — |
+| `CORE_TRAINING` | Yes | No | — |
+| `CRICKET` | Yes | Yes | — |
+| `CROSS_COUNTRY_SKIING` | Yes | Yes | On Android, stored and read back as `SKIING` |
+| `CROSS_TRAINING` | Yes | No | — |
+| `CURLING` | Yes | No | — |
+| `DANCING` | No | Yes | On iOS, use `CARDIO_DANCE` or `SOCIAL_DANCE`. |
+| `DISC_SPORTS` | Yes | No | — |
+| `DOWNHILL_SKIING` | Yes | Yes | On Android, stored and read back as `SKIING` |
+| `ELLIPTICAL` | Yes | Yes | — |
+| `EQUESTRIAN_SPORTS` | Yes | No | — |
+| `FENCING` | Yes | Yes | — |
+| `FISHING` | Yes | No | — |
+| `FITNESS_GAMING` | Yes | No | — |
+| `FLEXIBILITY` | Yes | No | — |
+| `FRISBEE_DISC` | No | Yes | — |
+| `FUNCTIONAL_STRENGTH_TRAINING` | Yes | No | On Android, use `STRENGTH_TRAINING`. |
+| `GOLF` | Yes | Yes | — |
+| `GUIDED_BREATHING` | No | Yes | — |
+| `GYMNASTICS` | Yes | Yes | — |
+| `HAND_CYCLING` | Yes | No | — |
+| `HANDBALL` | Yes | Yes | — |
+| `HIGH_INTENSITY_INTERVAL_TRAINING` | Yes | Yes | — |
+| `HIKING` | Yes | Yes | — |
+| `HOCKEY` | Yes | Yes | On Android, Health Connect's ice hockey; its roller hockey reads as `OTHER` |
+| `HUNTING` | Yes | No | — |
+| `ICE_SKATING` | No | Yes | — |
+| `JUMP_ROPE` | Yes | No | — |
+| `KICKBOXING` | Yes | No | — |
+| `LACROSSE` | Yes | No | — |
+| `MARTIAL_ARTS` | Yes | Yes | — |
+| `MIND_AND_BODY` | Yes | No | — |
+| `MIXED_CARDIO` | Yes | No | — |
+| `PADDLE_SPORTS` | Yes | Yes | On Android, Health Connect's paddling |
+| `PARAGLIDING` | No | Yes | — |
+| `PICKLEBALL` | Yes | No | — |
+| `PILATES` | Yes | Yes | — |
+| `PLAY` | Yes | No | — |
+| `PREPARATION_AND_RECOVERY` | Yes | No | — |
+| `RACQUETBALL` | Yes | Yes | — |
+| `ROCK_CLIMBING` | Yes | Yes | On iOS, stored and read back as `CLIMBING` |
+| `ROWING` | Yes | Yes | — |
+| `ROWING_MACHINE` | No | Yes | — |
+| `RUGBY` | Yes | Yes | — |
+| `RUNNING` | Yes | Yes | — |
+| `RUNNING_TREADMILL` | Yes | Yes | On iOS, stored as an indoor `RUNNING` workout and read back as `RUNNING_TREADMILL` |
+| `SAILING` | Yes | Yes | — |
+| `SCUBA_DIVING` | No | Yes | — |
+| `SKATING` | Yes | Yes | On iOS, HealthKit's `skatingSports` |
+| `SKIING` | No | Yes | On iOS, use `CROSS_COUNTRY_SKIING` or `DOWNHILL_SKIING`. |
+| `SNOW_SPORTS` | Yes | No | — |
+| `SNOWBOARDING` | Yes | Yes | — |
+| `SNOWSHOEING` | No | Yes | — |
+| `SOCCER` | Yes | Yes | — |
+| `SOCIAL_DANCE` | Yes | Yes | On Android, stored and read back as `DANCING` |
+| `SOFTBALL` | Yes | Yes | — |
+| `SQUASH` | Yes | Yes | — |
+| `STAIR_CLIMBING` | Yes | Yes | — |
+| `STAIR_CLIMBING_MACHINE` | No | Yes | — |
+| `STAIRS` | Yes | No | — |
+| `STEP_TRAINING` | Yes | No | — |
+| `STRENGTH_TRAINING` | No | Yes | On iOS, use `FUNCTIONAL_STRENGTH_TRAINING` or `TRADITIONAL_STRENGTH_TRAINING`. |
+| `SURFING` | Yes | Yes | On iOS, HealthKit's `surfingSports` |
+| `SWIMMING` | Yes | No | On Android, use `SWIMMING_POOL` or `SWIMMING_OPEN_WATER`. |
+| `SWIMMING_OPEN_WATER` | Yes | Yes | On iOS, stored as a `SWIMMING` workout in open water and read back as `SWIMMING_OPEN_WATER` |
+| `SWIMMING_POOL` | Yes | Yes | On iOS, it reads back as `SWIMMING_POOL` only when written with a pool length in `swimming`. Without one, it is stored and read back as `SWIMMING`. |
+| `TABLE_TENNIS` | Yes | Yes | — |
+| `TAI_CHI` | Yes | No | — |
+| `TENNIS` | Yes | Yes | — |
+| `TRACK_AND_FIELD` | Yes | No | — |
+| `TRADITIONAL_STRENGTH_TRAINING` | Yes | No | On Android, use `STRENGTH_TRAINING`. |
+| `UNDERWATER_DIVING` | iOS 17.0 or later | No | On earlier iOS versions, a write throws a `PlatformException` with code `WRITE_ERROR`. |
+| `VOLLEYBALL` | Yes | Yes | — |
+| `WALKING` | Yes | Yes | — |
+| `WALKING_TREADMILL` | No | No | HealthKit and Health Connect have no treadmill walking type. |
+| `WATER_FITNESS` | Yes | No | — |
+| `WATER_POLO` | Yes | Yes | — |
+| `WATER_SPORTS` | Yes | No | — |
+| `WEIGHTLIFTING` | No | Yes | — |
+| `WHEELCHAIR` | No | Yes | On iOS, use `WHEELCHAIR_RUN_PACE` or `WHEELCHAIR_WALK_PACE`. |
+| `WHEELCHAIR_RUN_PACE` | Yes | Yes | On Android, stored and read back as `WHEELCHAIR` |
+| `WHEELCHAIR_WALK_PACE` | Yes | Yes | On Android, stored and read back as `WHEELCHAIR` |
+| `WRESTLING` | Yes | No | — |
+| `YOGA` | Yes | Yes | — |
+| `OTHER` | Yes | Yes | Also what reads give for a workout type that the plugin has no name for |
+
+## Units
+
+Each type has a default unit, the unit in [Health data types](#health-data-types). Reads return values in it unless you ask for another unit, and `HealthDataPoint.unit` names the unit of each data point. To look up the default unit of a type, use `dataTypeToUnit`:
+
+```dart
+final unit = dataTypeToUnit[HealthDataType.HEART_RATE]; // BEATS_PER_MINUTE
+```
+
+`health` 14.0.0 adds six units for its new types: `WATT`, `REVOLUTION_PER_MINUTE`, `MILLILITER_PER_KILOGRAM_PER_MINUTE`, `LITER_PER_MINUTE`, `KILOCALORIE_PER_HOUR_KILOGRAM` and `APPLE_EFFORT_SCORE`.
+
+On Android, a `PERCENT` value is a percentage from 0 to 100. On iOS, it is a fraction from 0 to 1, as in HealthKit: 98% reads as `0.98`.
+
+To read values in another unit, pass `preferredUnits` to `getHealthDataFromTypes()` or `getHealthDataPages()`. `getHealthDataByUUID()` always returns the default unit. Pounds and inches work on both platforms:
+
+```dart
+final points = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WEIGHT, HealthDataType.HEIGHT],
+  startTime: start,
+  endTime: end,
+  preferredUnits: {
+    HealthDataType.WEIGHT: HealthDataUnit.POUND,
+    HealthDataType.HEIGHT: HealthDataUnit.INCH,
+  },
+);
+```
+
+The platforms convert to different units:
+
+| Platform | Conversions | Other units |
+| --- | --- | --- |
+| Android | `WEIGHT` to `POUND`, `HEIGHT` to `CENTIMETER` or `INCH`, `BODY_TEMPERATURE` and `SKIN_TEMPERATURE` to `DEGREE_FAHRENHEIT` or `KELVIN`, and `BLOOD_GLUCOSE` to `MILLIMOLES_PER_LITER` | The read throws a `HealthException` with `HealthErrorCode.invalidArgument` before it starts. |
+| iOS | Any unit of the same kind, such as `POUND` for `WEIGHT` or `MILLIMOLES_PER_LITER` for `BLOOD_GLUCOSE` | The read throws a `HealthPlatformException` with `HealthErrorCode.invalidArgument`. |
+
+When you write, the `unit` parameter of `writeHealthData()` and `writeHealthDataUUID()` applies on iOS only. On Android, the value must be in the type's default unit. On iOS, a unit that cannot express the type throws a `PlatformException` with code `INVALID_ARGUMENT` before anything is saved.
+
+## Sleep, headache and mindfulness durations
+
+The sleep types, the `HEADACHE_*` types and `MINDFULNESS` record a time span, not an amount. A read sets the value of each data point to its duration in minutes, from `dateFrom` to `dateTo`. `SLEEP_SESSION` gives whole minutes.
+
+In interval reads, the value is the minutes of each interval that a sleep type or `MINDFULNESS` covers. See [Interval data](/docs/flutter-plugins/health/reading/interval).
+
+Since 14.0.0, the `HealthDataPoint` constructor and `HealthDataPoint.fromJson()` keep the value they get. When you create such a data point yourself, pass its minutes as the value. `writeHealthData()` ignores the value of these types and takes the duration from `startTime` and `endTime`.
+
+To write a night with its stages, see [Sleep sessions](/docs/flutter-plugins/health/writing/sleep).
+
+## Workouts
+
+A workout is a `WORKOUT` data point whose value is a `WorkoutHealthValue` with these fields:
+
+| Field | Platforms | Description |
+| --- | --- | --- |
+| `workoutActivityType` | Android, iOS | The workout type, a `HealthWorkoutActivityType`. See [Workout types](#workout-types). |
+| `totalEnergyBurned` | Android, iOS | Energy in kilocalories: on Android, total calories, active and basal; on iOS, the workout's active energy |
+| `totalDistance` | Android, iOS | Distance in meters |
+| `totalSteps` | Android | Steps |
+| `swimming` | Android, iOS | A `SwimmingDetails` with the `poolLength` in meters and the `laps` of a swim; `null` for other workouts |
+| `totalFlightsClimbed` | iOS | Flights of stairs climbed |
+| `totalSwimmingStrokeCount` | iOS | Swimming strokes |
+| `duration` | iOS | Active time in seconds, without pauses |
+| `avgMets` | iOS | Average intensity in metabolic equivalents (METs) |
+| `elevationAscended`, `elevationDescended` | iOS | Elevation climbed and descended, in meters |
+| `indoorWorkout` | iOS | Whether the workout was indoors |
+| `weatherTemperature` | iOS | Temperature in degrees Celsius |
+| `weatherHumidity` | iOS | Humidity as a fraction: `0.55` is 55% |
+| `averageSpeed`, `maximumSpeed` | iOS | Average and highest speed, in meters per second |
+| `workoutEvents` | iOS | Pauses, laps, segments and other events, each a `WorkoutEvent` with a `type`, a `start` and an `end` |
+
+Each total has a unit field: `totalEnergyBurnedUnit` is always `KILOCALORIE`, `totalDistanceUnit` is `METER` and, on Android, `totalStepsUnit` is `COUNT`. The totals are whole numbers, and `null` when the workout has none.
+
+On Android, the totals count only the records of the app that wrote the workout, so an activity that two apps recorded counts once. A total is also `null` without the read permission of its type: `READ_DISTANCE`, `READ_TOTAL_CALORIES_BURNED` or `READ_STEPS`. For a workout that your app wrote, the write permission is enough.
+
+On iOS, the totals are the workout's own: `writeWorkoutData()` stores them on the workout, without samples. The fields marked iOS are `null` on Android, and `totalSteps` is `null` on iOS.
+
+The data point's `workoutSummary` is set on both platforms. It is a `WorkoutSummary` with the `workoutType` name and the `totalDistance`, `totalEnergyBurned` and `totalSteps`, with 0 for a missing total.
+
+To write workouts, swims included, see [Workouts](/docs/flutter-plugins/health/writing/workouts).
+
+## Value classes
+
+The `value` of a data point is a `HealthValue`. Most types give a `NumericHealthValue`, whose `numericValue` holds the number in the type's unit. These types give a class of their own:
+
+| Data type | Value class | Fields |
+| --- | --- | --- |
+| `ACTIVITY_INTENSITY` | `ActivityIntensityHealthValue` | `intensityLevel`, which is `moderate`, `vigorous` or `unknown`, and `minutes` |
+| `AUDIOGRAM` | `AudiogramHealthValue` | `frequencies` in hertz, and `leftEarSensitivities` and `rightEarSensitivities` in decibels hearing level (dBHL), with `null` where an ear was not tested at a frequency |
+| `ELECTROCARDIOGRAM` | `ElectrocardiogramHealthValue` | `voltageValues`, each with a `voltage` and a `timeSinceSampleStart`, and `averageHeartRate`, `samplingFrequency` and `classification` |
+| `INSULIN_DELIVERY` | `InsulinDeliveryHealthValue` | `units`, and `reason`, which is `NOT_SET`, `BASAL` or `BOLUS` |
+| `MENSTRUATION_FLOW` | `MenstruationFlowHealthValue` | `flow`, which is `unspecified`, `none`, `light`, `medium`, `heavy` or `spotting`, and `isStartOfCycle`, `wasUserEntered` and `dateTime` |
+| `NUTRITION` | `NutritionHealthValue` | `name`, `mealType`, `calories` and the amount of each nutrient, such as `protein`, `carbs` and `vitaminC` |
+| `SEXUAL_ACTIVITY` | `SexualActivityHealthValue` | `protectionUsed`, which is `unknown`, `protected` or `unprotected` |
+| `SKIN_TEMPERATURE` | `SkinTemperatureHealthValue` | `temperatureDelta`, `baseline` and `measurementLocation`, and the getter `temperature`: the baseline plus the delta, or `null` without a baseline |
+| `WORKOUT` | `WorkoutHealthValue` | See [Workouts](#workouts). |
+| `WORKOUT_ROUTE` | `WorkoutRouteHealthValue` | `locations`, each a `WorkoutRouteLocation`, and `workoutUuid` |
+
+`getHealthIntervalDataFromTypes()` returns a `NumericHealthValue` for every type, also for `ACTIVITY_INTENSITY` and `SKIN_TEMPERATURE`.
+
+## Full enums
+
+The enums and maps are in the plugin source on GitHub:
+
+| File | Contents |
+| --- | --- |
+| [`health_data_type.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/types/health_data_type.dart) | `HealthDataType` |
+| [`health_data_unit.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/types/health_data_unit.dart) | `HealthDataUnit` |
+| [`data_type_units.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/types/data_type_units.dart) | `dataTypeToUnit` |
+| [`platform_data_types.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/types/platform_data_types.dart) | `dataTypeKeysIOS`, `dataTypeKeysAndroid` and the read-only iOS types |
+| [`health_workout_activity_type.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/types/health_workout_activity_type.dart) | `HealthWorkoutActivityType` |
+| [`workout_activity_types.dart`](https://github.com/carp-dk/carp-health-flutter/blob/main/lib/src/writing/workout_activity_types.dart) | The workout types of each platform |
+
+The [value classes](https://github.com/carp-dk/carp-health-flutter/tree/main/lib/src/values) are in `lib/src/values/`. For the generated reference of every enum and class, see the [API reference](https://pub.dev/documentation/health/latest/).
+
+## See also
+
+<Cards>
+<Card title="Data points" href="/docs/flutter-plugins/health/reading/basic" icon="Timeline">
+
+Fetch the individual data points of a time range, or the newest ones.
+
+</Card>
+<Card title="Numeric data" href="/docs/flutter-plugins/health/writing/basic" icon="Hash">
+
+Write a single numeric value, such as a weight, heart rate or step count.
+
+</Card>
+<Card title="Workouts" href="/docs/flutter-plugins/health/writing/workouts" icon="DirectionsWalk">
+
+Write exercise sessions with an activity type and totals.
+
+</Card>
+<Card title="Permissions" href="/docs/flutter-plugins/health/permissions" icon="Lock">
+
+Request, check and revoke access to health data.
+
+</Card>
+</Cards>

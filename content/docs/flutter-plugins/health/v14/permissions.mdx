@@ -1,0 +1,885 @@
+---
+title: Permissions
+description: Request, check and revoke health data permissions on iOS and Android, including the Android runtime permissions.
+icon: Lock
+---
+
+Health data is sensitive. Both Android and iOS require explicit user consent before your app can read or write health data.
+
+The user grants that consent separately for each data type and access level. Types that a platform stores together share a permission, for example all sleep types on each platform.
+
+Each type is requested with one of these access levels (`HealthDataAccess`):
+
+| Access level | Can read | Can write |
+| --- | --- | --- |
+| `READ` | Yes | No |
+| `WRITE` | No | Yes |
+| `READ_WRITE` | Yes | Yes |
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+Health Connect uses an explicit permission system and reports whether each permission is granted or denied.
+
+- `hasPermissions()` answers READ and WRITE checks with `true` or `false`, and `true` only when every type in the call has the access.
+- Users can grant or revoke permissions at any time in the Health Connect settings.
+- Permissions persist until they are explicitly revoked.
+- Without READ permission, `getHealthDataFromTypes()` and `getHealthDataPages()` return only the records that the app wrote itself, if it has WRITE permission.
+
+</Tab>
+<Tab value="iOS">
+
+HealthKit follows a privacy-first approach.
+
+- Users grant or deny each data type individually.
+- Once a permission is denied, the user must change it in the Settings app.
+- HealthKit does not tell the app whether READ was granted: `hasPermissions()` answers WRITE checks, but returns `null` for READ and READ_WRITE.
+- A denied read returns only the samples that the app saved itself.
+
+</Tab>
+</Tabs>
+
+## Request permissions
+
+`requestAuthorization()` asks the user to grant access to specific health data types.
+
+```dart
+Future<bool> requestAuthorization(
+  List<HealthDataType> types, {
+  List<HealthDataAccess>? permissions,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `types` | `List<HealthDataType>` | Yes | - | Data types to request |
+| `permissions` | `List<HealthDataAccess>?` | No | All READ | Access level for each type |
+
+What the result means depends on the platform:
+
+|  | `true` | `false` |
+| --- | --- | --- |
+| **Android** | At least one requested permission is granted when the Health Connect dialog closes, including permissions granted earlier. | None is granted, the dialog cannot be shown, another permission request is waiting for the dialog, or the list holds an iOS-only type. |
+| **iOS** | HealthKit completed the request, whether or not it showed its sheet and whatever the user chose. | HealthKit reported an error, or this iOS version has none of the requested types. |
+
+On Android, the user may allow only some of the permissions. The dialog also leaves out the types that the device's Health Connect does not have, so check the types that matter with `hasPermissions()`. On iOS, `true` does not mean that READ access was granted; see [Authorization request status (iOS)](#authorization-request-status-ios).
+
+### Request read access
+
+By default, `requestAuthorization()` requests READ access.
+
+<Steps>
+<Step title="Choose the data types">
+
+```dart
+final types = [
+  HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+];
+```
+
+</Step>
+<Step title="Show the system permission dialog">
+
+```dart
+final granted = await health.requestAuthorization(types);
+```
+
+</Step>
+<Step title="Handle the response">
+
+```dart
+if (granted) {
+  // Start reading data
+  await fetchHealthData();
+} else {
+  // Show error message
+  showPermissionError();
+}
+```
+
+</Step>
+</Steps>
+
+The same flow as a complete function:
+
+```dart
+import 'package:health/health.dart';
+
+Future<void> requestStepsPermission() async {
+  final health = Health();
+  await health.configure();
+
+  // Request permission to read steps
+  final types = [HealthDataType.STEPS];
+  final granted = await health.requestAuthorization(types);
+
+  if (granted) {
+    // Android: steps granted; iOS: request completed
+    print('✓ Request completed');
+  } else {
+    print('✗ Steps not granted, or the request failed');
+  }
+}
+```
+
+### Request read and write access
+
+Pass `permissions` to set the access level for each type. The list has one entry per type, in the same order:
+
+```dart
+final types = [
+  HealthDataType.STEPS,       // Just read
+  HealthDataType.WEIGHT,      // Read and write
+  HealthDataType.WORKOUT,     // Read and write
+];
+
+final permissions = [
+  HealthDataAccess.READ,        // Steps: read only
+  HealthDataAccess.READ_WRITE,  // Weight: read and write
+  HealthDataAccess.READ_WRITE,  // Workout: read and write
+];
+
+final granted = await health.requestAuthorization(
+  types,
+  permissions: permissions,
+);
+```
+
+<Callout type="warning">
+
+Request WRITE permission only if you actually need to write data. Users are more likely to grant READ-only access.
+
+</Callout>
+
+On Android, the distance and energy of a workout are records of their own, with permissions of their own. See [Workouts on Android](#workouts-on-android).
+
+### Handle errors
+
+`requestAuthorization()` throws an `ArgumentError` when `permissions` and `types` differ in length, or for WRITE or READ_WRITE access to a [read-only type](#read-only-types-on-ios). Fix the call in these cases. At runtime, it can also throw:
+
+- an `UnsupportedError` on Android when Health Connect is not available, with a message that says why;
+- a `PlatformException` on Android when the permission dialog cannot be launched;
+- a `PlatformException` with code `REQUEST_AUTH_ERROR` on iOS for WRITE access to `GENDER`, `BLOOD_TYPE` or `BIRTH_DATE`.
+
+Catch them around the request:
+
+```dart
+try {
+  bool authorized = await health.requestAuthorization(types, permissions: perms);
+
+  if (!authorized) {
+    // Android: none granted, or no dialog; iOS: the request failed
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Permissions Required'),
+        content: Text('Please grant health data permissions to continue.'),
+      ),
+    );
+  }
+} on UnsupportedError catch (e) {
+  // Android: Health Connect is not available
+  print('Health Connect not available: ${e.message}');
+} on PlatformException catch (e) {
+  print('Error requesting authorization: ${e.code}');
+}
+```
+
+For the exceptions of the read and write methods, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Check permissions
+
+`hasPermissions()` checks whether your app already has permission, before you request or read data:
+
+```dart
+// Check if we can read steps
+final types = [HealthDataType.STEPS];
+final hasPermission = await health.hasPermissions(types);
+
+if (hasPermission == true) {
+  print('✓ We have permission!');
+} else {
+  print('Need to request permission');
+  await health.requestAuthorization(types);
+}
+```
+
+Check several types in one call:
+
+```dart
+// Check multiple data types
+final types = [
+  HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+  HealthDataType.WEIGHT,
+];
+
+final hasPermission = await health.hasPermissions(types);
+```
+
+`hasPermissions()` returns:
+
+| Return value | Meaning |
+| --- | --- |
+| `true` | Every type in the call has the access. |
+| `false` | At least one type does not have the access. On iOS, also for `GENDER`, `BLOOD_TYPE` and `BIRTH_DATE`, and for types that this iOS version does not have. |
+| `null` | iOS only: HealthKit does not tell whether READ or READ_WRITE access was granted. |
+
+The answer covers the whole call, so check one type per call to find the missing ones, as in [Track permission state](#track-permission-state). On iOS, the first type whose answer is `null` or `false` decides the result: check WRITE access in a call of its own. To tell whether the user was asked on iOS, see [Authorization request status (iOS)](#authorization-request-status-ios).
+
+`hasPermissions()` throws an `ArgumentError` when `permissions` and `types` differ in length. On Android, it throws an `UnsupportedError` when Health Connect is not available, and a `PlatformException` when Health Connect fails.
+
+<Callout type="warning" title="Not a feature check">
+
+On Android, a granted permission does not mean that the device's Health Connect has the type. Without the feature, reads and writes of the type throw a `HealthException` with `notSupported`, for example for `MINDFULNESS` on Android 15 at SDK extension 13. Check it with `isSkinTemperatureAvailable()`, `isMindfulnessSessionAvailable()` or `isActivityIntensityAvailable()`; see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+</Callout>
+
+## Authorization request status (iOS)
+
+`getRequestStatusForAuthorization()` tells whether `requestAuthorization()` with the same types and access levels would show the HealthKit sheet. The app can then tell a first request from one that the user has already answered.
+
+```dart
+Future<HealthAuthorizationRequestStatus?> getRequestStatusForAuthorization(
+  List<HealthDataType> types, {
+  List<HealthDataAccess>? permissions,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `types` | `List<HealthDataType>` | Yes | — | Data types to ask about |
+| `permissions` | `List<HealthDataAccess>?` | No | All READ | Access level for each type, as for `requestAuthorization()` |
+
+It returns a `HealthAuthorizationRequestStatus`:
+
+| Value | Meaning |
+| --- | --- |
+| `shouldRequest` | The sheet would show: the user has not been asked about at least one of the types and access levels. |
+| `unnecessary` | The sheet would not show: the user has been asked about all of them, or this iOS version has none of the types. |
+| `unknown` | HealthKit cannot determine the status. When HealthKit reports an error with it, the method throws a `PlatformException` instead. |
+
+Request authorization only when the sheet would show, for example after you explain why the app asks for the data:
+
+```dart
+final status = await health.getRequestStatusForAuthorization(types, permissions: permissions);
+if (status == HealthAuthorizationRequestStatus.shouldRequest) {
+  // for example, first explain why the app asks for the data
+  await health.requestAuthorization(types, permissions: permissions);
+}
+```
+
+The status does not tell whether READ access was granted. On Android, the method returns `null`; use `hasPermissions()` there.
+
+`getRequestStatusForAuthorization()` throws an `ArgumentError` when the lists differ in length or, on iOS, for WRITE or READ_WRITE access to a [read-only type](#read-only-types-on-ios). On iOS, it throws a `PlatformException` when HealthKit cannot determine the status, or for WRITE access to `GENDER`, `BLOOD_TYPE` or `BIRTH_DATE`.
+
+## Reads without the read permission
+
+In `getHealthDataFromTypes()` and `getHealthDataPages()`, a missing READ permission is not an error: the read returns only the data that the app wrote itself. What each read returns without READ permission:
+
+| Method | Android | iOS |
+| --- | --- | --- |
+| `getHealthDataFromTypes()`, `getHealthDataPages()` | The records that the app wrote, which Health Connect lets it read with WRITE permission. Without WRITE permission either, no data. | The samples that the app saved. |
+| `getHealthDataByUUID()` | The app's own record, and `null` for another app's. Without WRITE permission either, it throws a `HealthPlatformException` with `permissionDenied`. | The app's own sample, and `null` for another app's. |
+| `getHealthIntervalDataFromTypes()`, `getTotalStepsInInterval()` | They throw a `HealthPlatformException` with `permissionDenied`, also with WRITE permission, because they cover the data of every app. | Only the samples that the app saved, and 0 steps if there are none. |
+
+On Android, every page of such a read has `readPermissionDenied` set:
+
+```dart
+await for (final page in health.getHealthDataPages(
+  types: [HealthDataType.STEPS],
+  startTime: start,
+  endTime: end,
+)) {
+  if (page.readPermissionDenied) {
+    // Android: only the records that this app wrote
+  }
+}
+```
+
+`getHealthDataFromTypes()` has no such flag: on Android, `hasPermissions()` tells whether READ is granted. Other differences:
+
+- On Android 14 and later, the app's own records are not limited to the 30 days of history that Health Connect otherwise allows. On Android 13 and lower, the limit applies to them too.
+- On Android 13 and lower, the Health Connect app may refuse to return the app's own records without READ permission. The type then ends with an empty page that has `readPermissionDenied` set, without an error, also after pages that held records.
+- On Android, a heart rate read that starts in the foreground may fail with `permissionDenied` on a later page in the background. For heart rate reads that may go on in the background, also of the app's own records, request `READ_HEALTH_DATA_IN_BACKGROUND`.
+- On iOS, a read of a type that the app never requested authorization for throws a `HealthPlatformException` with `permissionDenied`.
+- On iOS 27 or later, the user can share only a limited window of recent history, and older samples do not appear in any read. HealthKit's `getEarliestAuthorizedSampleDate(for:completion:)` returns the start of that window, but the plugin does not expose it.
+
+For paged reads, see [Data pages](/docs/flutter-plugins/health/reading/pages).
+
+## Revoke permissions
+
+`revokePermissions()` revokes all Health Connect permissions.
+
+```dart
+Future<void> revokePermissions()
+```
+
+<Callout type="warning" title="Android only">
+
+This method has no effect on iOS.
+
+</Callout>
+
+| Platform | Behavior |
+| --- | --- |
+| Android | Revokes all of the app's Health Connect permissions. The app must be completely killed and restarted for the change to take effect. A Health Connect failure is logged, not thrown, but the method throws an `UnsupportedError` when Health Connect is not available. |
+| iOS | No-op. iOS does not support programmatic permission revocation; users change permissions in the Settings app, under your app's Health section. |
+
+```dart
+// Revoke all permissions (Android only)
+await health.revokePermissions();
+```
+
+Revoke and ask the user to restart the app:
+
+```dart
+if (Platform.isAndroid) {
+  await health.revokePermissions();
+  
+  // Inform user to restart app
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Permissions Revoked'),
+      content: Text('Please restart the app for changes to take effect.'),
+      actions: [
+        TextButton(
+          onPressed: () => SystemNavigator.pop(),
+          child: Text('Exit App'),
+        ),
+      ],
+    ),
+  );
+}
+```
+
+## Android runtime permissions
+
+Health data needs only the Health Connect permissions, steps and workouts included. The plugin does not use the activity recognition permission: earlier versions of its README asked for it for Google Fit, which the plugin dropped in 11.0.0.
+
+### Location
+
+To record a workout route, the app collects the locations itself, so it needs the location permission. The plugin does not request or check it. Request it with [`permission_handler`](https://pub.dev/packages/permission_handler) before you record a route. Workouts and their distance do not need it:
+
+```dart
+import 'package:permission_handler/permission_handler.dart';
+
+Future<bool> requestLocationPermission() async {
+  final status = await Permission.location.request();
+  return status.isGranted;
+}
+
+// Use before recording a workout route
+await requestLocationPermission();
+await health.requestAuthorization(
+  [HealthDataType.WORKOUT, HealthDataType.WORKOUT_ROUTE],
+  permissions: [HealthDataAccess.READ_WRITE, HealthDataAccess.READ_WRITE],
+);
+```
+
+### Complete Android flow
+
+Check Health Connect, then request the health data permissions and check the result:
+
+```dart
+Future<bool> setupAndroidPermissions() async {
+  // 1. Check that Health Connect can be used
+  switch (await health.getHealthConnectSdkStatus()) {
+    case HealthConnectSdkStatus.sdkAvailable:
+      break;
+    case HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired:
+      // Android 13 and lower: install or update the Health Connect app
+      await health.installHealthConnect();
+      return false;
+    case HealthConnectSdkStatus.sdkUnavailable:
+      // Health Connect cannot be used here: hide the integration
+      return false;
+    case null:
+      // The status check failed
+      return false;
+  }
+
+  // 2. Request the health data permissions
+  final types = [
+    HealthDataType.STEPS,
+    HealthDataType.WORKOUT,
+    HealthDataType.HEART_RATE,
+  ];
+  await health.requestAuthorization(types);
+
+  // 3. Check that every type is granted
+  return await health.hasPermissions(types) == true;
+}
+```
+
+1. `getHealthConnectSdkStatus()` tells whether Health Connect can be used. `installHealthConnect()` helps only on Android 13 and lower, where Health Connect is an app from Google Play; on Android 14 and later it does nothing. `sdkUnavailable` means Android older than 9 or, on Android 14 and later, a work profile, private space or a device without Health Connect.
+2. `requestAuthorization()` shows the Health Connect dialog, where the user may allow only some of the permissions.
+3. `hasPermissions()` returns `true` only when every type is granted.
+
+## Platform-specific types
+
+### Read-only types on iOS
+
+HealthKit lets apps read, but not write, these types. Always request READ for them:
+
+```dart
+final readOnlyTypes = [
+  HealthDataType.ELECTROCARDIOGRAM,         // Apple Watch only
+  HealthDataType.HIGH_HEART_RATE_EVENT,     // Apple Watch only
+  HealthDataType.LOW_HEART_RATE_EVENT,      // Apple Watch only
+  HealthDataType.IRREGULAR_HEART_RATE_EVENT, // Apple Watch only
+  HealthDataType.WALKING_HEART_RATE,        // Calculated by iOS
+  HealthDataType.ATRIAL_FIBRILLATION_BURDEN, // iOS 16 or later
+  HealthDataType.APPLE_STAND_HOUR,
+  HealthDataType.APPLE_MOVE_TIME,
+  HealthDataType.APPLE_STAND_TIME,
+  HealthDataType.EXERCISE_TIME,
+  HealthDataType.SLEEP_WRIST_TEMPERATURE,   // iOS 16 or later
+  HealthDataType.WALKING_ASYMMETRY_PERCENTAGE,
+  HealthDataType.APPLE_WALKING_STEADINESS,
+  HealthDataType.APPLE_SLEEPING_BREATHING_DISTURBANCES, // iOS 18 or later
+];
+
+// Always use READ for these types
+await health.requestAuthorization(
+  readOnlyTypes,
+  permissions: readOnlyTypes.map((t) => HealthDataAccess.READ).toList(),
+);
+```
+
+<Callout type="warning">
+
+Requesting WRITE or READ_WRITE access to these types throws an `ArgumentError`, also in `getRequestStatusForAuthorization()`. On iOS, `writeHealthData()` and `writeHealthDataUUID()` throw it for them too.
+
+</Callout>
+
+`GENDER`, `BLOOD_TYPE` and `BIRTH_DATE` are characteristics that the user sets in the Health app, so request READ for them as well. WRITE access makes `requestAuthorization()` throw a `PlatformException` with code `REQUEST_AUTH_ERROR`, and READ_WRITE requests READ only. `hasPermissions()` returns `false` for them.
+
+### BMI on Android
+
+Health Connect has no BMI record: on Android, the plugin computes BMI from `HEIGHT` and `WEIGHT`. When you request or check `BODY_MASS_INDEX`, the plugin replaces it with `WEIGHT` and `HEIGHT` at the same access level, in both `requestAuthorization()` and `hasPermissions()`:
+
+```dart
+final types = [HealthDataType.BODY_MASS_INDEX];
+
+// The plugin requests WEIGHT and HEIGHT instead
+await health.requestAuthorization(types);
+```
+
+Declare `READ_WEIGHT` and `READ_HEIGHT` in `AndroidManifest.xml`.
+
+### Workouts on Android
+
+On Android, the totals of a workout are records of their own, with permissions of their own:
+
+- `WORKOUT` needs `READ_EXERCISE` and `WRITE_EXERCISE`, which also cover the laps of swims.
+- `totalDistance`, `totalEnergyBurned` and `totalSteps` are read with `READ_DISTANCE`, `READ_TOTAL_CALORIES_BURNED` and `READ_STEPS`, and are `null` without them. For a workout that the app wrote itself, the WRITE permissions of these types are enough.
+- A workout written with `totalDistance` or `totalEnergyBurned` needs `WRITE_DISTANCE` or `WRITE_TOTAL_CALORIES_BURNED`. Without it, the workout is not written, and `writeWorkoutData()` returns `false`.
+
+Request these types with the workout:
+
+```dart
+await health.requestAuthorization(
+  [
+    HealthDataType.WORKOUT,
+    HealthDataType.DISTANCE_DELTA,
+    HealthDataType.TOTAL_CALORIES_BURNED,
+    HealthDataType.STEPS,
+  ],
+  permissions: [
+    HealthDataAccess.READ_WRITE,
+    HealthDataAccess.READ_WRITE,
+    HealthDataAccess.READ_WRITE,
+    HealthDataAccess.READ,
+  ],
+);
+```
+
+### Workout routes on Android
+
+On Android, a workout route is part of its exercise session:
+
+- READ access to `WORKOUT_ROUTE` uses `READ_EXERCISE`, and WRITE access uses `WRITE_EXERCISE_ROUTE` and `WRITE_EXERCISE`. The plugin adds `WORKOUT` to a request or check that holds `WORKOUT_ROUTE`.
+- `requestAuthorization()` does not request `READ_EXERCISE_ROUTES`. Without it, the routes of other apps are read without locations, with `route_requires_consent: true` in their metadata. The user allows them in Health Connect under **App permissions**: select the app, then **Exercise routes**, and choose **Always allow**.
+
+Declare `READ_EXERCISE_ROUTES` and `WRITE_EXERCISE_ROUTE` in `AndroidManifest.xml`. To record a route, also request the [location permission](#location).
+
+### Android types added in 14.0.0
+
+On Android, the types that 14.0.0 adds use these Health Connect permissions:
+
+| Type | Read permission | Write permission |
+| --- | --- | --- |
+| `MINDFULNESS` | `READ_MINDFULNESS` | `WRITE_MINDFULNESS` |
+| `SEXUAL_ACTIVITY` | `READ_SEXUAL_ACTIVITY` | `WRITE_SEXUAL_ACTIVITY` |
+| `VO2_MAX` | `READ_VO2_MAX` | `WRITE_VO2_MAX` |
+| `POWER` | `READ_POWER` | — |
+| `CYCLING_CADENCE` | `READ_EXERCISE` | — |
+
+Health Connect has no permission for cadence, so `CYCLING_CADENCE` uses the exercise permission. The plugin does not write `POWER` and `CYCLING_CADENCE` on either platform: `writeHealthData()` and `writeHealthDataUUID()` throw an `ArgumentError` for them, so request READ. `MINDFULNESS` works only where `isMindfulnessSessionAvailable()` returns `true`. To declare the permissions, see [Android](/docs/flutter-plugins/health/platform-setup/android).
+
+## Permission patterns
+
+### Request on first launch
+
+Ask for permissions the first time the user opens a health feature:
+
+```dart
+Future<void> initializeHealth() async {
+  // Check if we've asked before
+  final prefs = await SharedPreferences.getInstance();
+  final askedBefore = prefs.getBool('health_permission_asked') ?? false;
+  
+  if (!askedBefore) {
+    await health.requestAuthorization([HealthDataType.STEPS]);
+    await prefs.setBool('health_permission_asked', true);
+  }
+}
+```
+
+On iOS, `getRequestStatusForAuthorization()` tells whether the user has been asked, without a stored flag.
+
+### Check, then request at startup
+
+```dart
+Future<void> initializeHealth() async {
+  await health.configure();
+  
+  final types = [
+    HealthDataType.STEPS,
+    HealthDataType.HEART_RATE,
+    HealthDataType.WEIGHT,
+  ];
+  
+  // Check existing permissions
+  bool? hasPerms = await health.hasPermissions(types);
+  
+  if (hasPerms != true) {
+    // Request permissions
+    bool authorized = await health.requestAuthorization(types);
+    
+    if (!authorized) {
+      // Android: none granted, or no dialog; iOS: the request failed
+      _showPermissionRationale();
+    }
+  }
+}
+```
+
+On iOS, `hasPermissions()` returns `null` for READ, so the request runs at every start. HealthKit shows its sheet only for the types that the user has not been asked about.
+
+### Request on demand
+
+Check and request permission right before you read data:
+
+```dart
+Future<List<HealthDataPoint>> fetchSteps() async {
+  final type = HealthDataType.STEPS;
+  
+  // Check permission first
+  bool? hasPerm = await health.hasPermissions([type]);
+  
+  if (hasPerm != true) {
+    // Request on-demand
+    bool authorized = await health.requestAuthorization([type]);
+    if (!authorized) {
+      throw Exception('Permission denied');
+    }
+  }
+  
+  // Now fetch data
+  return await health.getHealthDataFromTypes(
+    types: [type],
+    startTime: DateTime.now().subtract(Duration(days: 1)),
+    endTime: DateTime.now(),
+  );
+}
+```
+
+Without READ permission, the read does not fail: it returns only the data that the app wrote itself; see [Reads without the read permission](#reads-without-the-read-permission). For the exceptions that a failed read throws, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+### Request incrementally
+
+Request only what you need, when the user needs it:
+
+```dart
+// Request steps for main screen
+await health.requestAuthorization([HealthDataType.STEPS]);
+
+// Later, when user opens workout feature
+await health.requestAuthorization([HealthDataType.WORKOUT]);
+
+// When user wants to log weight
+await health.requestAuthorization(
+  [HealthDataType.WEIGHT],
+  permissions: [HealthDataAccess.READ_WRITE],
+);
+```
+
+Await each request before you make the next: on Android, a request made while the Health Connect dialog is open returns `false`.
+
+Or request permissions in stages. Request only the types that the platform has: on Android, an iOS-only type such as `DISTANCE_WALKING_RUNNING` makes the whole request return `false`:
+
+```dart
+// Stage 1: Basic metrics
+await health.requestAuthorization([
+  HealthDataType.STEPS,
+  Platform.isAndroid
+      ? HealthDataType.DISTANCE_DELTA
+      : HealthDataType.DISTANCE_WALKING_RUNNING,
+]);
+
+// Stage 2: Add workouts after user engagement
+await health.requestAuthorization([
+  HealthDataType.WORKOUT,
+  HealthDataType.ACTIVE_ENERGY_BURNED,
+]);
+
+// Stage 3: Add biometrics for premium features
+await health.requestAuthorization([
+  HealthDataType.HEART_RATE,
+  HealthDataType.BLOOD_PRESSURE_SYSTOLIC,
+  HealthDataType.BLOOD_PRESSURE_DIASTOLIC,
+]);
+```
+
+<Callout type="tip">
+
+Users are more likely to grant permissions if you explain why you need them first.
+
+</Callout>
+
+### Handle denied permissions
+
+Tell the user where to change the permission: Health Connect on Android, and the Settings app on iOS. The plugin has no call that opens Health Connect: `installHealthConnect()` opens the Play Store on Android 13 and lower, and does nothing on Android 14 and later.
+
+```dart
+Future<void> handlePermissionDenied() async {
+  // On Android, the user changes permissions in Health Connect
+  if (Platform.isAndroid) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Permissions Required'),
+        content: Text(
+          'Grant access in Health Connect under App permissions.',
+        ),
+      ),
+    );
+  }
+  
+  // On iOS, direct to Settings app
+  if (Platform.isIOS) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Permissions Required'),
+        content: Text(
+          'Please enable Health permissions in Settings > Health > Data Access & Devices.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => openAppSettings(),
+            child: Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+```
+
+### Track permission state
+
+Check each type and request only the missing ones:
+
+```dart
+class PermissionManager {
+  final Health health;
+  
+  PermissionManager(this.health);
+  
+  Future<Map<HealthDataType, bool?>> checkAllPermissions(
+    List<HealthDataType> types,
+  ) async {
+    final results = <HealthDataType, bool?>{};
+    
+    for (final type in types) {
+      final hasPermission = await health.hasPermissions([type]);
+      results[type] = hasPermission;
+    }
+    
+    return results;
+  }
+  
+  Future<void> requestMissingPermissions(
+    List<HealthDataType> types,
+  ) async {
+    final missingTypes = <HealthDataType>[];
+    
+    for (final type in types) {
+      final hasPermission = await health.hasPermissions([type]);
+      if (hasPermission != true) {
+        missingTypes.add(type);
+      }
+    }
+    
+    if (missingTypes.isNotEmpty) {
+      await health.requestAuthorization(missingTypes);
+    }
+  }
+}
+```
+
+Track READ and WRITE access per type. Pass `permissions` to `hasPermissions()` to check a specific access level:
+
+```dart
+class HealthPermissionManager {
+  HealthPermissionManager(this.health);
+
+  final Health health;
+  final Map<HealthDataType, bool?> canRead = {};
+  final Map<HealthDataType, bool?> canWrite = {};
+
+  Future<void> refreshPermissions(List<HealthDataType> types) async {
+    for (final type in types) {
+      // Check READ (null on iOS)
+      canRead[type] = await health.hasPermissions([type]);
+
+      // Check WRITE (Android and iOS)
+      canWrite[type] = await health.hasPermissions(
+        [type],
+        permissions: [HealthDataAccess.WRITE],
+      );
+    }
+  }
+}
+```
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="Permissions denied on iOS">
+
+Send the user to the Settings app: HealthKit asks about each type and access level only once, so `requestAuthorization()` does not show its sheet again. `getRequestStatusForAuthorization()` returns `unnecessary` once the user has answered:
+
+```dart
+final status = await health.getRequestStatusForAuthorization(types);
+
+if (status == HealthAuthorizationRequestStatus.unnecessary) {
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Enable Health Access'),
+      content: Text(
+        '1. Open Settings app\n'
+        '2. Scroll to ${yourAppName}\n'
+        '3. Tap Health\n'
+        '4. Enable the data types you want to share'
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => openAppSettings(),
+          child: Text('Open Settings'),
+        ),
+      ],
+    ),
+  );
+}
+```
+
+</Accordion>
+<Accordion title="Health Connect not available">
+
+Check the SDK status: offer `installHealthConnect()` only for `sdkUnavailableProviderUpdateRequired`, and hide the integration for `sdkUnavailable`:
+
+```dart
+final status = await health.getHealthConnectSdkStatus();
+
+switch (status) {
+  case HealthConnectSdkStatus.sdkAvailable:
+    // Ready to use
+    break;
+  case HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired:
+    // Android 13 and lower: install or update the Health Connect app
+    await health.installHealthConnect();
+    break;
+  case HealthConnectSdkStatus.sdkUnavailable:
+    // Not usable on this device or profile: hide the integration
+    hideHealthFeatures();
+    break;
+  case null:
+    // iOS, or the status check failed
+    break;
+}
+```
+
+Health Connect is part of Android 14 and later, so `installHealthConnect()` does nothing there. While Health Connect is not available, most plugin calls throw an `UnsupportedError` whose message says why. For the statuses, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+</Accordion>
+<Accordion title="hasPermissions returns null">
+
+Use `getRequestStatusForAuthorization()` instead: on iOS, `hasPermissions()` returns `null` for READ and READ_WRITE, because HealthKit does not tell apps whether READ was granted. The request status tells whether the user has answered:
+
+```dart
+final status = await health.getRequestStatusForAuthorization(types, permissions: permissions);
+if (status == HealthAuthorizationRequestStatus.shouldRequest) {
+  // for example, first explain why the app asks for the data
+  await health.requestAuthorization(types, permissions: permissions);
+}
+```
+
+</Accordion>
+<Accordion title="requestAuthorization returns false without a dialog">
+
+Make `MainActivity` extend `FlutterFragmentActivity`, await each permission request before you make the next, and request only the types that the device's Health Connect has. See [Android](/docs/flutter-plugins/health/platform-setup/android). On Android, `requestAuthorization()` returns `false` without the dialog when:
+
+- `MainActivity` is not a `FlutterFragmentActivity`, or the plugin was attached to the activity after it started, as with a cached engine in an add-to-app setup;
+- another permission request is waiting for the dialog;
+- the list holds a type that Health Connect does not have, such as an iOS-only type;
+- the dialog has none of the permissions to offer, for example for only `MINDFULNESS` on Android 15 at SDK extension 13;
+- none of the requested permissions is declared in `AndroidManifest.xml`.
+
+The plugin writes a log message in each case. `requestHealthDataHistoryAuthorization()` and `requestHealthDataInBackgroundAuthorization()` also return `false` in the first two cases.
+
+</Accordion>
+</Accordions>
+
+## See also
+
+<Cards>
+<Card title="Health Connect" href="/docs/flutter-plugins/health/health-connect" icon="Android">
+
+Check Health Connect and request historical and background data access.
+
+</Card>
+<Card title="Error handling" href="/docs/flutter-plugins/health/error-handling" icon="Error">
+
+How the plugin reports failures, and what each method does.
+
+</Card>
+<Card title="Android" href="/docs/flutter-plugins/health/platform-setup/android" icon="Android">
+
+Configure the build, the manifest and MainActivity for Health Connect.
+
+</Card>
+<Card title="iOS" href="/docs/flutter-plugins/health/platform-setup/ios" icon="Iphone">
+
+Enable the HealthKit capability and add privacy descriptions.
+
+</Card>
+<Card title="Data types" href="/docs/flutter-plugins/health/data-types" icon="Dataset">
+
+Every data type with its default unit and platform availability.
+
+</Card>
+<Card title="Reading data" href="/docs/flutter-plugins/health/reading" icon="Download">
+
+Choose a read method, then filter, sort and process the results.
+
+</Card>
+</Cards>

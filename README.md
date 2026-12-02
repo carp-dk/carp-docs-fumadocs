@@ -31,7 +31,7 @@ Pages are MDX files in `content/docs`, ordered by each folder's `meta.json`.
 | --- | --- | --- |
 | Overview: introduction, quickstart, concepts, architecture, storing data, API reference | `content/docs` | |
 | Mobile Sensing | `content/docs/mobile-sensing` | `carp_mobile_sensing` |
-| Health | `content/docs/flutter-plugins/health` | `health` |
+| Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |

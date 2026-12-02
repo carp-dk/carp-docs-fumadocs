@@ -1,0 +1,694 @@
+---
+title: Workouts
+description: Write exercise sessions with their activity type, totals, swim details and HealthKit metadata using writeWorkoutData and writeWorkoutDataUUID.
+---
+
+`writeWorkoutData` writes an exercise session with its activity type, time range and optional totals. `writeWorkoutDataUUID` writes the same workout and returns its UUID, which a [workout route](/docs/flutter-plugins/health/writing/routes) needs. To read workouts back, see [Read a workout back](#read-a-workout-back).
+
+## Signature
+
+```dart
+Future<bool> writeWorkoutData({
+  required HealthWorkoutActivityType activityType,
+  required DateTime start,
+  required DateTime end,
+  int? totalEnergyBurned,
+  HealthDataUnit totalEnergyBurnedUnit = HealthDataUnit.KILOCALORIE,
+  int? totalDistance,
+  HealthDataUnit totalDistanceUnit = HealthDataUnit.METER,
+  String? title,
+  WorkoutMetadata? metadata,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+  String? clientRecordId,
+  double? clientRecordVersion,
+  Duration? startZoneOffset,
+  Duration? endZoneOffset,
+  SwimmingDetails? swimming,
+  int? totalSwimmingStrokeCount,
+})
+```
+
+`writeWorkoutDataUUID` takes the same parameters and returns the UUID of the workout:
+
+```dart
+Future<String?> writeWorkoutDataUUID({
+  // ... the parameters of writeWorkoutData
+})
+```
+
+Both methods take these parameters:
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `activityType` | `HealthWorkoutActivityType` | Yes | — | The activity. See [Activity types](#activity-types). |
+| `start` | `DateTime` | Yes | — | Start of the workout |
+| `end` | `DateTime` | Yes | — | End of the workout |
+| `totalEnergyBurned` | `int?` | No | — | Energy burned. Android writes it as a `TOTAL_CALORIES_BURNED` record in kilocalories; iOS stores it on the workout as its active energy. |
+| `totalEnergyBurnedUnit` | `HealthDataUnit` | No | `KILOCALORIE` | Energy unit of `totalEnergyBurned` (iOS only) |
+| `totalDistance` | `int?` | No | — | Distance covered. Android writes it as a `DISTANCE_DELTA` record in meters; iOS stores it on the workout. |
+| `totalDistanceUnit` | `HealthDataUnit` | No | `METER` | Length unit of `totalDistance` (iOS only) |
+| `title` | `String?` | No | The activity type name | Title of the exercise session (Android only) |
+| `metadata` | `WorkoutMetadata?` | No | — | HealthKit metadata (iOS only). See [Add HealthKit metadata (iOS)](#add-healthkit-metadata-ios). |
+| `recordingMethod` | `RecordingMethod` | No | `automatic` | How the workout was recorded. On iOS, it must be `manual` or `automatic`, and it is not stored. |
+| `clientRecordId` | `String?` | No | — | Your id of the workout (Android only). See [Write a workout again](#write-a-workout-again). |
+| `clientRecordVersion` | `double?` | No | — | Version of the workout with `clientRecordId` (Android only) |
+| `startZoneOffset` | `Duration?` | No | — | UTC offset of the local time at the start (Android only). See [Set the time zone (Android)](#set-the-time-zone-android). |
+| `endZoneOffset` | `Duration?` | No | — | UTC offset of the local time at the end (Android only) |
+| `swimming` | `SwimmingDetails?` | No | — | Pool length and laps of a swim. See [Write a swimming workout](#write-a-swimming-workout). |
+| `totalSwimmingStrokeCount` | `int?` | No | — | Number of strokes of a swim (iOS only) |
+
+## Return value
+
+- `writeWorkoutData` returns `true` when the platform saved the workout, and `false` when it did not.
+- `writeWorkoutDataUUID` returns the UUID of the saved workout. On Android, this is the id of the Health Connect exercise session; on iOS, the UUID of the HealthKit workout. It returns an empty string when the workout was not saved.
+
+`finishWorkoutRoute`, `getHealthDataByUUID` and `deleteByUUID` take this UUID.
+
+On Android, the workout is not saved, and the methods return `false` or an empty string, when:
+
+- the workout does not end after it starts;
+- it has a `totalDistance` without WRITE permission for `DISTANCE_DELTA`, or a `totalEnergyBurned` without WRITE permission for `TOTAL_CALORIES_BURNED`;
+- Health Connect rejects the write, for example once the app has used up its write quota.
+
+On iOS, they return `false` or an empty string when HealthKit does not save the workout, for example without WRITE permission for `WORKOUT`. For the Health Connect quotas, see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Examples by activity
+
+### Running
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: end,
+  totalDistance: 5000, // 5 km in meters
+  totalEnergyBurned: 350, // kcal
+);
+```
+
+### Cycling
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.BIKING,
+  start: DateTime.now().subtract(Duration(hours: 1)),
+  end: DateTime.now(),
+  totalDistance: 15000, // 15 km
+  totalEnergyBurned: 400,
+);
+```
+
+Cycling is `BIKING`, not `CYCLING`.
+
+### Swimming
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.SWIMMING_OPEN_WATER,
+  start: start,
+  end: end,
+  totalDistance: 1500, // 1.5 km
+  totalEnergyBurned: 300,
+);
+```
+
+For pool lengths, laps and stroke counts, see [Write a swimming workout](#write-a-swimming-workout).
+
+### Strength training
+
+Strength training has a different activity type on each platform:
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.STRENGTH_TRAINING,
+  start: start,
+  end: end,
+  totalEnergyBurned: 200,
+  // No distance for strength training
+);
+```
+
+</Tab>
+<Tab value="iOS">
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.TRADITIONAL_STRENGTH_TRAINING,
+  start: start,
+  end: end,
+  totalEnergyBurned: 200,
+  // No distance for strength training
+);
+```
+
+</Tab>
+</Tabs>
+
+### Yoga
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.YOGA,
+  start: DateTime.now().subtract(Duration(minutes: 60)),
+  end: DateTime.now(),
+  totalEnergyBurned: 150,
+);
+```
+
+## Activity types
+
+These common `HealthWorkoutActivityType` values work on both platforms: `WALKING`, `RUNNING`, `BIKING`, `SWIMMING_OPEN_WATER`, `SWIMMING_POOL`, `HIKING`, `YOGA`, `HIGH_INTENSITY_INTERVAL_TRAINING`, `ELLIPTICAL`, `STAIR_CLIMBING`, `ROWING`, `SOCCER`, `BASKETBALL`, `TENNIS` and `GOLF`.
+
+Other activities have different types on each platform:
+
+| Activity | Android | iOS |
+| --- | --- | --- |
+| Strength training | `STRENGTH_TRAINING`, `WEIGHTLIFTING` | `TRADITIONAL_STRENGTH_TRAINING`, `FUNCTIONAL_STRENGTH_TRAINING` |
+| Dancing | `DANCING`, `CARDIO_DANCE`, `SOCIAL_DANCE` | `CARDIO_DANCE`, `SOCIAL_DANCE` |
+| Skiing | `SKIING`, `CROSS_COUNTRY_SKIING`, `DOWNHILL_SKIING` | `CROSS_COUNTRY_SKIING`, `DOWNHILL_SKIING` |
+| Swimming | `SWIMMING_POOL`, `SWIMMING_OPEN_WATER` | `SWIMMING`, `SWIMMING_POOL`, `SWIMMING_OPEN_WATER` |
+
+For every activity type and its platforms, see [Workout types](/docs/flutter-plugins/health/data-types#workout-types).
+
+<Callout type="warning">
+
+`writeWorkoutData` and `writeWorkoutDataUUID` throw a `HealthException` with `HealthErrorCode.notSupported` for an activity type that the platform does not have, before anything is written. `WALKING_TREADMILL` throws on both platforms.
+
+</Callout>
+
+Some activity types share one platform type, so reads return them under another name:
+
+| Activity type | Android reads it as | iOS reads it as |
+| --- | --- | --- |
+| `ROCK_CLIMBING` | `ROCK_CLIMBING` | `CLIMBING` |
+| `SWIMMING_POOL` | `SWIMMING_POOL` | `SWIMMING_POOL` with a pool length, otherwise `SWIMMING` |
+| `CARDIO_DANCE`, `SOCIAL_DANCE` | `DANCING` | The type written |
+| `CROSS_COUNTRY_SKIING`, `DOWNHILL_SKIING` | `SKIING` | The type written |
+| `WHEELCHAIR_RUN_PACE`, `WHEELCHAIR_WALK_PACE` | `WHEELCHAIR` | The type written |
+
+Every other type reads back as it was written. A platform type that the plugin has no name for, which other apps may write, reads as `OTHER`. On iOS, `RUNNING_TREADMILL` is saved as an indoor run, unless `WorkoutMetadata.indoorWorkout` is `false`: that saves an outdoor run, which reads back as `RUNNING`. Every run saved as indoors reads back as `RUNNING_TREADMILL`.
+
+## Add HealthKit metadata (iOS)
+
+`metadata` takes a `WorkoutMetadata`, which iOS saves as HealthKit metadata of the workout and Android ignores:
+
+```dart
+bool saved = await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: start.add(const Duration(minutes: 30)),
+  totalDistance: 5000, // in meters
+  totalEnergyBurned: 300, // in kilocalories
+  title: 'Morning run', // Android only
+  metadata: const WorkoutMetadata(workoutBrandName: 'My App'), // iOS only
+);
+```
+
+A `WorkoutMetadata` has these fields:
+
+| Field | Type | HealthKit key | Description |
+| --- | --- | --- | --- |
+| `workoutBrandName` | `String?` | `HKMetadataKeyWorkoutBrandName` | Brand name, for example the fitness service or program the workout is from |
+| `indoorWorkout` | `bool?` | `HKMetadataKeyIndoorWorkout` | Whether the workout was indoors. A `RUNNING` workout with `true` reads back as `RUNNING_TREADMILL`. |
+| `groupFitness` | `bool?` | `HKMetadataKeyGroupFitness` | Whether the workout was a group fitness class |
+| `coachedWorkout` | `bool?` | `HKMetadataKeyCoachedWorkout` | Whether a coach or personal trainer led the workout |
+| `syncIdentifier` | `String?` | `HKMetadataKeySyncIdentifier` | Your id of the workout. See [Write a workout again](#write-a-workout-again). |
+| `syncVersion` | `int?` | `HKMetadataKeySyncVersion` | Version of the workout with `syncIdentifier` |
+
+Fields left `null` are not saved. HealthKit lets only Apple's apps mark a workout as an Apple Fitness+ session, so `WorkoutMetadata` has no field for it.
+
+## Write a workout again
+
+To write a workout again without adding a copy, for example after the user edits it, give it an id and a version. On Android, pass `clientRecordId` and `clientRecordVersion`; on iOS, pass `WorkoutMetadata.syncIdentifier` and `syncVersion`.
+
+A workout written with the id of a workout that this app wrote before replaces that workout when its version is greater. Each platform ignores the other platform's pair, so pass both:
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: start.add(const Duration(minutes: 30)),
+  totalDistance: 5100,
+  clientRecordId: 'run-42', // Android
+  clientRecordVersion: 2,
+  metadata: const WorkoutMetadata(syncIdentifier: 'run-42', syncVersion: 2), // iOS
+);
+```
+
+An id without its version, or a version without its id, throws an `ArgumentError` on both platforms. Android drops the fraction of `clientRecordVersion`, so count versions in whole numbers.
+
+On Android, the totals are records of their own, with the client record ids `<clientRecordId>:distance` and `<clientRecordId>:calories` and the workout's version. A rewrite without a total keeps the total written before. To delete such a workout on Android, delete all three records:
+
+```dart
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.WORKOUT,
+  clientRecordId: 'run-42',
+);
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.DISTANCE_DELTA,
+  clientRecordId: 'run-42:distance',
+);
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.TOTAL_CALORIES_BURNED,
+  clientRecordId: 'run-42:calories',
+);
+```
+
+For other ways to delete workouts, see [Deleting data](/docs/flutter-plugins/health/deleting).
+
+## Set the time zone (Android)
+
+On Android, `startZoneOffset` and `endZoneOffset` set the UTC offset of the local time at the start and at the end of the workout:
+
+```dart
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.WALKING,
+  start: start,
+  end: end,
+  startZoneOffset: start.timeZoneOffset, // Android only
+  endZoneOffset: end.timeZoneOffset,
+);
+```
+
+An offset must be at most 18 hours either way; a larger one throws an `ArgumentError`. Without the offsets, the workout's records get Health Connect's default. iOS does not store them, but a larger offset throws an `ArgumentError` there too.
+
+## Write a swimming workout
+
+`swimming` takes the pool length and the laps of a swim, and `totalSwimmingStrokeCount` its number of strokes (iOS only). For example, four 25 m lengths in three stroke styles:
+
+```dart
+final start = DateTime(2026, 11, 10, 7, 0);
+SwimmingLap lap(int minute, SwimmingStrokeStyle strokeStyle) => SwimmingLap(
+  startTime: start.add(Duration(minutes: minute)),
+  endTime: start.add(Duration(minutes: minute + 1)),
+  strokeStyle: strokeStyle,
+);
+
+bool saved = await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.SWIMMING_POOL,
+  start: start,
+  end: start.add(const Duration(minutes: 4)),
+  totalDistance: 100,
+  swimming: SwimmingDetails(
+    poolLength: 25, // in meters
+    laps: [
+      lap(0, SwimmingStrokeStyle.freestyle),
+      lap(1, SwimmingStrokeStyle.freestyle),
+      lap(2, SwimmingStrokeStyle.backstroke),
+      lap(3, SwimmingStrokeStyle.breaststroke),
+    ],
+  ),
+  totalSwimmingStrokeCount: 72, // iOS only
+);
+```
+
+A `SwimmingDetails` and its laps have these fields:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `SwimmingDetails.poolLength` | `double?` | Length of the pool in meters, more than 0 and at most 1000. Only for `SWIMMING_POOL`. |
+| `SwimmingDetails.laps` | `List<SwimmingLap>` | The laps, sorted by start time |
+| `SwimmingLap.startTime` | `DateTime` | Start of the lap |
+| `SwimmingLap.endTime` | `DateTime` | End of the lap |
+| `SwimmingLap.strokeStyle` | `SwimmingStrokeStyle` | `unknown` (default), `mixed`, `freestyle`, `backstroke`, `breaststroke`, `butterfly`, `kickboard` or `other` |
+
+Swimming details apply to `SWIMMING_POOL` and `SWIMMING_OPEN_WATER` workouts and, on iOS, to `SWIMMING` workouts. Each platform stores them differently:
+
+| | Android | iOS |
+| --- | --- | --- |
+| **Pool length** | Saved as the length of each lap, so it is lost without laps; read as the length that all laps share, `null` when they differ | Saved as the lap length of the workout, with a pool location; read in meters, so 25 yards read as 22.86 |
+| **`SWIMMING_POOL` without a pool length** | Stays `SWIMMING_POOL` | Saved without a location; reads back as `SWIMMING` |
+| **Laps** | Laps of the exercise session | Lap events of the workout, also listed in `workoutEvents` without a stroke style |
+| **Stroke styles** | Saved as segments over the laps; `unknown` saves no segment; `kickboard` and `other` both read back as `other` | Saved with each lap; `kickboard` needs iOS 16 or later and is `unknown` before; `other` is saved as `unknown` |
+| **Stroke count** | Not stored | The workout's total, read back as `totalSwimmingStrokeCount` |
+| **`SWIMMING`** | Throws a `HealthException` with `HealthErrorCode.notSupported` | Supported |
+
+Both methods throw an `ArgumentError`, before anything is written, when:
+
+- `swimming` or `totalSwimmingStrokeCount` is given for a workout that is not a swim, or `totalSwimmingStrokeCount` is negative;
+- `poolLength` is given for a workout that is not `SWIMMING_POOL`, or is not more than 0 and at most 1000 meters;
+- a lap does not start before it ends or is not inside the workout;
+- the laps are not sorted by start time or overlap.
+
+A lap may start where the lap before it ends.
+
+Reads return the details in `WorkoutHealthValue.swimming`, also for swims that other apps and watches wrote. `swimming` is `null` for other workouts and for a swim with neither a pool length nor laps, which on Android means a swim without laps.
+
+Laps come back sorted by start time, and a lap without a stroke style reads as `unknown`. On iOS, the laps are the workout's lap events; its sets and pauses are only in `workoutEvents`. Laps that an Apple Watch recorded before watchOS 4 have no duration. On Android, a lap reads with the stroke style of the swimming segment it starts in, because the segments of other apps need not match their laps. An open water swim reads back without a pool length on Android.
+
+## Attach a route
+
+`writeWorkoutDataUUID` returns the UUID that `finishWorkoutRoute` takes to attach a GPS route to the workout. Open a route builder when the workout starts, add the locations while it runs and write the workout when it ends. For the steps, see [Record a route](/docs/flutter-plugins/health/writing/routes#record-a-route).
+
+## Read a workout back
+
+`getHealthDataFromTypes` returns workouts as `WORKOUT` data points whose value is a `WorkoutHealthValue`:
+
+```dart
+final points = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WORKOUT],
+  startTime: start,
+  endTime: end,
+);
+
+for (final point in points) {
+  final workout = point.value as WorkoutHealthValue;
+  print('${workout.workoutActivityType.name}: '
+      '${workout.totalDistance} m, ${workout.totalEnergyBurned} kcal');
+}
+```
+
+A `WorkoutHealthValue` has these fields:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `workoutActivityType` | `HealthWorkoutActivityType` | The activity, named as in [Activity types](#activity-types) |
+| `totalDistance` | `int?` | Distance in meters |
+| `totalEnergyBurned` | `int?` | Energy burned in kilocalories: total calories on Android, active energy on iOS |
+| `totalSteps` | `int?` | Steps (Android only) |
+| `totalEnergyBurnedUnit`, `totalDistanceUnit`, `totalStepsUnit` | `HealthDataUnit?` | Units of the totals: `KILOCALORIE`, `METER` and `COUNT`. `totalStepsUnit` is `null` on iOS. |
+| `swimming` | `SwimmingDetails?` | Pool length and laps of a swim |
+| `totalSwimmingStrokeCount` | `int?` | Strokes of a swim (iOS only) |
+| `totalFlightsClimbed` | `int?` | Flights of stairs climbed (iOS only) |
+| `duration` | `num?` | Active time without pauses, in seconds (iOS only) |
+| `avgMets` | `num?` | Average intensity in kilocalories per kilogram of body weight per hour (iOS only) |
+| `elevationAscended`, `elevationDescended` | `num?` | Elevation climbed and descended, in meters (iOS only) |
+| `indoorWorkout` | `bool?` | Whether the workout was indoors (iOS only) |
+| `weatherTemperature` | `num?` | Temperature in degrees Celsius (iOS only) |
+| `weatherHumidity` | `num?` | Humidity as a fraction: 0.55 is 55% (iOS only) |
+| `averageSpeed`, `maximumSpeed` | `num?` | Average and highest speed in meters per second (iOS only) |
+| `workoutEvents` | `List<WorkoutEvent>?` | Pauses, laps, segments and other events, each with a `type`, a `start` and an `end` (iOS only) |
+
+A `WorkoutEventType` is `pause`, `resume`, `lap`, `marker`, `motionPaused`, `motionResumed`, `segment`, `pauseOrResumeRequest` or `unknown`. The iOS-only fields are `null` when the workout has no such value, and always on Android.
+
+On Android, `totalDistance`, `totalEnergyBurned` and `totalSteps` count only the records of the app that wrote the workout. An activity that two apps recorded therefore does not count twice. To count the data of other apps too, read `DISTANCE_DELTA`, `TOTAL_CALORIES_BURNED` or `STEPS` over the workout's time.
+
+On Android, a total is `null` when that app wrote no such records, or without READ permission for its type. For the app's own workouts, WRITE permission for the type is enough.
+
+Each workout data point also has a `workoutSummary` on both platforms. It holds the name of the activity type and the totals, with 0 for a missing total.
+
+Android does not read back the `title`. For more on reading, see [Data points](/docs/flutter-plugins/health/reading/basic).
+
+## Track a workout session
+
+This class records the start time, then writes the workout when it finishes:
+
+```dart
+class WorkoutSession {
+  final HealthWorkoutActivityType type;
+  final DateTime startTime;
+  DateTime? endTime;
+  double distance = 0.0;
+  double calories = 0.0;
+
+  WorkoutSession({
+    required this.type,
+    DateTime? start,
+  }) : startTime = start ?? DateTime.now();
+
+  void finish({double? distance, double? calories}) {
+    endTime = DateTime.now();
+    this.distance = distance ?? 0.0;
+    this.calories = calories ?? 0.0;
+  }
+
+  Future<bool> save(Health health) async {
+    if (endTime == null) {
+      throw StateError('Workout not finished');
+    }
+
+    return await health.writeWorkoutData(
+      activityType: type,
+      start: startTime,
+      end: endTime!,
+      totalDistance: distance.round(),
+      totalEnergyBurned: calories.round(),
+    );
+  }
+}
+
+// Usage
+final workout = WorkoutSession(
+  type: HealthWorkoutActivityType.RUNNING,
+);
+
+// ... workout in progress ...
+
+workout.finish(distance: 5000.0, calories: 350.0);
+final saved = await workout.save(health);
+
+if (saved) {
+  print('Workout saved!');
+}
+```
+
+### Accumulate metrics during the workout
+
+```dart
+class LiveWorkoutTracker {
+  final Health health;
+  final HealthWorkoutActivityType type;
+  late DateTime startTime;
+  double totalDistance = 0.0;
+  double totalCalories = 0.0;
+
+  LiveWorkoutTracker({
+    required this.health,
+    required this.type,
+  });
+
+  void start() {
+    startTime = DateTime.now();
+    print('Workout started: ${type.name}');
+  }
+
+  void updateMetrics(double distance, double calories) {
+    totalDistance += distance;
+    totalCalories += calories;
+    print('Distance: ${totalDistance}m, Calories: ${totalCalories}');
+  }
+
+  Future<bool> finish() async {
+    final endTime = DateTime.now();
+    final duration = endTime.difference(startTime);
+
+    print('Workout finished: ${duration.inMinutes} minutes');
+
+    return await health.writeWorkoutData(
+      activityType: type,
+      start: startTime,
+      end: endTime,
+      totalDistance: totalDistance.round(),
+      totalEnergyBurned: totalCalories.round(),
+    );
+  }
+}
+
+// Usage
+final tracker = LiveWorkoutTracker(
+  health: health,
+  type: HealthWorkoutActivityType.RUNNING,
+);
+
+tracker.start();
+
+// During workout
+tracker.updateMetrics(500.0, 35.0); // Every 500m
+tracker.updateMetrics(500.0, 35.0);
+// ...
+
+final saved = await tracker.finish();
+```
+
+## Estimate calories
+
+If energy burned was not measured, you can estimate it from MET (Metabolic Equivalent of Task) values:
+
+```dart
+double estimateCalories({
+  required HealthWorkoutActivityType type,
+  required Duration duration,
+  required double weightKg,
+}) {
+  // MET values (Metabolic Equivalent of Task)
+  final metValues = {
+    HealthWorkoutActivityType.WALKING: 3.5,
+    HealthWorkoutActivityType.RUNNING: 9.8,
+    HealthWorkoutActivityType.BIKING: 7.5,
+    HealthWorkoutActivityType.SWIMMING_OPEN_WATER: 8.0,
+    HealthWorkoutActivityType.YOGA: 2.5,
+    // Add more as needed
+  };
+
+  final met = metValues[type] ?? 5.0; // Default to moderate intensity
+  final hours = duration.inMinutes / 60.0;
+
+  // Calories = MET × weight (kg) × duration (hours)
+  return met * weightKg * hours;
+}
+
+// Usage
+final duration = end.difference(start);
+final estimatedCalories = estimateCalories(
+  type: HealthWorkoutActivityType.RUNNING,
+  duration: duration,
+  weightKg: 70.0,
+);
+
+await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: end,
+  totalDistance: 5000,
+  totalEnergyBurned: estimatedCalories.round(),
+);
+```
+
+The estimate includes resting energy. Android stores `totalEnergyBurned` as total calories, which include resting energy too; iOS stores it as the workout's active energy.
+
+## Write multi-segment workouts
+
+For workouts with distinct phases, write one workout per segment:
+
+```dart
+Future<void> saveMultiSegmentWorkout() async {
+  final workoutStart = DateTime.now().subtract(Duration(hours: 1));
+
+  // Warm-up: 10 minutes walking
+  await health.writeWorkoutData(
+    activityType: HealthWorkoutActivityType.WALKING,
+    start: workoutStart,
+    end: workoutStart.add(Duration(minutes: 10)),
+    totalDistance: 800,
+    totalEnergyBurned: 40,
+  );
+
+  // Main workout: 30 minutes running
+  await health.writeWorkoutData(
+    activityType: HealthWorkoutActivityType.RUNNING,
+    start: workoutStart.add(Duration(minutes: 10)),
+    end: workoutStart.add(Duration(minutes: 40)),
+    totalDistance: 5000,
+    totalEnergyBurned: 300,
+  );
+
+  // Cool-down: 10 minutes walking
+  await health.writeWorkoutData(
+    activityType: HealthWorkoutActivityType.WALKING,
+    start: workoutStart.add(Duration(minutes: 40)),
+    end: workoutStart.add(Duration(minutes: 50)),
+    totalDistance: 600,
+    totalEnergyBurned: 30,
+  );
+}
+```
+
+## Validate before writing
+
+```dart
+Future<bool> writeValidatedWorkout({
+  required HealthWorkoutActivityType type,
+  required DateTime start,
+  required DateTime end,
+  double? distance,
+  double? calories,
+}) async {
+  // Validate duration
+  final duration = end.difference(start);
+  if (duration.isNegative || duration.inSeconds < 60) {
+    print('Invalid workout duration');
+    return false;
+  }
+
+  // Validate distance
+  if (distance != null && distance < 0) {
+    print('Invalid distance');
+    return false;
+  }
+
+  // Validate calories
+  if (calories != null && (calories < 0 || calories > 10000)) {
+    print('Invalid calorie value');
+    return false;
+  }
+
+  return await health.writeWorkoutData(
+    activityType: type,
+    start: start,
+    end: end,
+    totalDistance: distance?.round(),
+    totalEnergyBurned: calories?.round(),
+  );
+}
+```
+
+The duration check also avoids platform errors. Android does not save a workout that does not end after it starts, and iOS throws a `PlatformException` for one that starts after it ends.
+
+## Error handling
+
+`writeWorkoutData` and `writeWorkoutDataUUID` throw these errors:
+
+| Error | Thrown when |
+| --- | --- |
+| `ArgumentError` | An id is given without its version or the reverse, a zone offset is more than 18 hours, or the swimming details are not valid |
+| `ArgumentError` | `recordingMethod` is not `manual` or `automatic` (iOS only) |
+| `HealthException` with `HealthErrorCode.notSupported` | The platform does not have the activity type |
+| `UnsupportedError` | Health Connect is not available (Android only) |
+| `PlatformException` with code `INVALID_ARGUMENT` | HealthKit does not accept the workout (iOS only). For example, it starts after it ends, ends in the year 4001 or later, or has a unit that does not fit its total. |
+| `PlatformException` with code `WRITE_ERROR` | `activityType` is `UNDERWATER_DIVING` before iOS 17 (iOS only) |
+
+The `ArgumentError` and the `HealthException` are thrown before anything is written. Catch the errors that depend on the platform:
+
+```dart
+try {
+  final saved = await health.writeWorkoutData(
+    activityType: HealthWorkoutActivityType.STRENGTH_TRAINING,
+    start: start,
+    end: end,
+  );
+  if (!saved) {
+    // Not saved, for example without WRITE permission
+  }
+} on HealthException catch (e) {
+  if (e.errorCode == HealthErrorCode.notSupported) {
+    // STRENGTH_TRAINING is Android only: write TRADITIONAL_STRENGTH_TRAINING on iOS
+  }
+} on PlatformException catch (e) {
+  if (e.code == 'INVALID_ARGUMENT') {
+    // iOS: HealthKit does not accept the workout
+  }
+}
+```
+
+`PlatformException` is in `package:flutter/services.dart`. For the error types and codes, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- `totalDistance` and `totalEnergyBurned` are written as `DISTANCE_DELTA` and `TOTAL_CALORIES_BURNED` records, in meters and kilocalories, together with the exercise session. Without WRITE permission for those types, the workout is not written.
+- The unit parameters, `metadata` and `totalSwimmingStrokeCount` are ignored, and `title` is not read back.
+- Read-back totals count only the records of the app that wrote the workout.
+- A workout must end after it starts; otherwise it is not written.
+
+</Tab>
+<Tab value="iOS">
+
+- The totals are stored only on the workout, without samples. They do not appear in reads or intervals of `ACTIVE_ENERGY_BURNED` or the `DISTANCE_*` types. `totalEnergyBurned` is the workout's active energy.
+- The plugin saves the workout alone: it associates no heart rate or other samples with it.
+- `title`, `clientRecordId`, `clientRecordVersion` and the zone offsets are ignored, and `recordingMethod` is checked but not stored.
+- `UNDERWATER_DIVING` needs iOS 17 or later.
+
+</Tab>
+</Tabs>
+
+## Related
+
+- [Workout routes](/docs/flutter-plugins/health/writing/routes): attach a GPS route to a workout
+- [Data points](/docs/flutter-plugins/health/reading/basic): read workouts back
+- [Data types](/docs/flutter-plugins/health/data-types): workout types per platform
+- [Deleting data](/docs/flutter-plugins/health/deleting): remove workouts

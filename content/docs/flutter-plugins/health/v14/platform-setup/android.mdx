@@ -1,0 +1,239 @@
+---
+title: Android
+description: Configure the Android build, the manifest and MainActivity for the health plugin, and check Health Connect at runtime.
+---
+
+On Android, the plugin reads and writes health data through Google Health Connect. Health Connect needs Android 9 (API level 28) or later. It is part of Android from Android 14 and updates with the system. On Android 9 to 13, it is the Health Connect app from Google Play.
+
+The plugin's `minSdk` is 26 (Android 8.0), so an app with the plugin also installs on Android 8, where Health Connect cannot run.
+
+## Configure the Android build
+
+The plugin uses Health Connect's client library, `androidx.health.connect:connect-client` 1.2.0-alpha06. The library requires `compileSdk` 37 and the Android Gradle Plugin (AGP) 9.1.0 or later.
+
+With a lower API level or AGP version, the build fails at the Android Archive (AAR) metadata check of `connect-client`. Configure the build in three steps:
+
+<Steps>
+<Step title="Set compileSdk and minSdk">
+
+Flutter 3.44 and 3.47 set `flutter.compileSdkVersion` to 36 and `flutter.minSdkVersion` to 24. Set `compileSdk` to 37 or later and `minSdk` to 26 or later in the app:
+
+```kotlin title="android/app/build.gradle.kts"
+android {
+    compileSdk = flutter.compileSdkVersion // [!code --]
+    compileSdk = 37 // [!code ++]
+    // ...
+
+    defaultConfig {
+        minSdk = flutter.minSdkVersion // [!code --]
+        minSdk = 26 // [!code ++]
+        // ...
+    }
+}
+```
+
+</Step>
+<Step title="Raise the Android Gradle Plugin">
+
+Set `com.android.application` to 9.1.0 or later. Apps created with Flutter 3.47 already use 9.1.0, and apps created with Flutter 3.44 use 9.0.1. The example app's settings also choose the Kotlin version:
+
+```kotlin title="android/settings.gradle.kts"
+plugins {
+    id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+    id("com.android.application") version "9.1.0" apply false
+    // Not applied: it picks the Kotlin version that built-in Kotlin compiles with (Flutter needs 2.2.20+).
+    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+}
+```
+
+The plugin does not apply the Kotlin Gradle plugin. When the app sets `android.builtInKotlin=false`, as Flutter's app templates do, the Kotlin Gradle plugin that Flutter applies compiles its code. With `android.builtInKotlin=true`, as in the example app, AGP's built-in Kotlin compiles it. Built-in Kotlin needs Flutter 3.47 or later: Flutter 3.44 applies the Kotlin Gradle plugin to every plugin, and AGP then fails the build. Either way, Flutter 3.47 fails the build with Kotlin older than 2.2.20, and Flutter 3.44 warns.
+
+</Step>
+<Step title="Raise Gradle">
+
+AGP 9.1.0 requires Gradle 9.3.1 or later with every Flutter version. Apps created with Flutter 3.47 already use 9.3.1, and apps created with Flutter 3.44 use 9.1.0:
+
+```text title="android/gradle/wrapper/gradle-wrapper.properties"
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-all.zip
+```
+
+</Step>
+</Steps>
+
+## Extend FlutterFragmentActivity
+
+The plugin opens the Health Connect permission dialog with `registerForActivityResult()`, which needs a `ComponentActivity`. On every Android version, `MainActivity` must therefore extend `FlutterFragmentActivity` instead of `FlutterActivity`:
+
+```kotlin title="android/app/src/main/kotlin/<package_path>/MainActivity.kt"
+import io.flutter.embedding.android.FlutterActivity // [!code --]
+import io.flutter.embedding.android.FlutterFragmentActivity // [!code ++]
+
+class MainActivity : FlutterActivity() // [!code --]
+class MainActivity : FlutterFragmentActivity() // [!code ++]
+```
+
+With `FlutterActivity`, `requestAuthorization()`, `requestHealthDataHistoryAuthorization()` and `requestHealthDataInBackgroundAuthorization()` return `false`, and the plugin logs an error that names the activity.
+
+They also return `false` when the plugin attaches to an activity that has already started. This happens in an add-to-app host that adds a `FlutterFragment` with a cached engine to a running activity. Attach the engine before the activity starts, for example by adding the `FlutterFragment` in `onCreate()`.
+
+## Declare permissions in AndroidManifest.xml
+
+Health Connect cannot grant a permission that the manifest does not declare. Declare the READ and WRITE permissions of each data type that the app uses in the `main` manifest, which applies to every build type.
+
+Put each permission above `<application>`. The permissions to read and write heart rate are:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
+<uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
+```
+
+Each data type needs these permissions, which all start with `android.permission.health.`:
+
+| Data type | READ permission | WRITE permission |
+| --- | --- | --- |
+| `ACTIVE_ENERGY_BURNED` | `READ_ACTIVE_CALORIES_BURNED` | `WRITE_ACTIVE_CALORIES_BURNED` |
+| `ACTIVITY_INTENSITY` | `READ_ACTIVITY_INTENSITY` | `WRITE_ACTIVITY_INTENSITY` |
+| `BASAL_ENERGY_BURNED` | `READ_BASAL_METABOLIC_RATE` | `WRITE_BASAL_METABOLIC_RATE` |
+| `BLOOD_GLUCOSE` | `READ_BLOOD_GLUCOSE` | `WRITE_BLOOD_GLUCOSE` |
+| `BLOOD_OXYGEN` | `READ_OXYGEN_SATURATION` | `WRITE_OXYGEN_SATURATION` |
+| `BLOOD_PRESSURE_DIASTOLIC`, `BLOOD_PRESSURE_SYSTOLIC` | `READ_BLOOD_PRESSURE` | `WRITE_BLOOD_PRESSURE` |
+| `BODY_FAT_PERCENTAGE` | `READ_BODY_FAT` | `WRITE_BODY_FAT` |
+| `BODY_MASS_INDEX` | `READ_WEIGHT`, `READ_HEIGHT` | `WRITE_WEIGHT`, `WRITE_HEIGHT` |
+| `BODY_TEMPERATURE` | `READ_BODY_TEMPERATURE` | `WRITE_BODY_TEMPERATURE` |
+| `BODY_WATER_MASS` | `READ_BODY_WATER_MASS` | `WRITE_BODY_WATER_MASS` |
+| `CYCLING_CADENCE` | `READ_EXERCISE` | — |
+| `DISTANCE_DELTA` | `READ_DISTANCE` | `WRITE_DISTANCE` |
+| `FLIGHTS_CLIMBED` | `READ_FLOORS_CLIMBED` | `WRITE_FLOORS_CLIMBED` |
+| `HEART_RATE` | `READ_HEART_RATE` | `WRITE_HEART_RATE` |
+| `HEART_RATE_VARIABILITY_RMSSD` | `READ_HEART_RATE_VARIABILITY` | `WRITE_HEART_RATE_VARIABILITY` |
+| `HEIGHT` | `READ_HEIGHT` | `WRITE_HEIGHT` |
+| `LEAN_BODY_MASS` | `READ_LEAN_BODY_MASS` | `WRITE_LEAN_BODY_MASS` |
+| `MENSTRUATION_FLOW` | `READ_MENSTRUATION` | `WRITE_MENSTRUATION` |
+| `MINDFULNESS` | `READ_MINDFULNESS` | `WRITE_MINDFULNESS` |
+| `NUTRITION` | `READ_NUTRITION` | `WRITE_NUTRITION` |
+| `POWER` | `READ_POWER` | — |
+| `RESPIRATORY_RATE` | `READ_RESPIRATORY_RATE` | `WRITE_RESPIRATORY_RATE` |
+| `RESTING_HEART_RATE` | `READ_RESTING_HEART_RATE` | `WRITE_RESTING_HEART_RATE` |
+| `SEXUAL_ACTIVITY` | `READ_SEXUAL_ACTIVITY` | `WRITE_SEXUAL_ACTIVITY` |
+| `SKIN_TEMPERATURE` | `READ_SKIN_TEMPERATURE` | `WRITE_SKIN_TEMPERATURE` |
+| `SLEEP_SESSION` and the other sleep types | `READ_SLEEP` | `WRITE_SLEEP` |
+| `SPEED` | `READ_SPEED` | `WRITE_SPEED` |
+| `STEPS` | `READ_STEPS` | `WRITE_STEPS` |
+| `TOTAL_CALORIES_BURNED` | `READ_TOTAL_CALORIES_BURNED` | `WRITE_TOTAL_CALORIES_BURNED` |
+| `VO2_MAX` | `READ_VO2_MAX` | `WRITE_VO2_MAX` |
+| `WATER` | `READ_HYDRATION` | `WRITE_HYDRATION` |
+| `WEIGHT` | `READ_WEIGHT` | `WRITE_WEIGHT` |
+| `WORKOUT` | `READ_EXERCISE` | `WRITE_EXERCISE` |
+| `WORKOUT_ROUTE` | `READ_EXERCISE`, and `READ_EXERCISE_ROUTES` for the routes of other apps | `WRITE_EXERCISE`, `WRITE_EXERCISE_ROUTE` |
+
+Some types have extra rules:
+
+- **Read-only types:** `POWER` and `CYCLING_CADENCE` cannot be written, so they need no WRITE permission. Health Connect has no cadence permission: cycling cadence is read with `READ_EXERCISE`.
+- **Workouts:** `READ_EXERCISE` and `WRITE_EXERCISE` also cover the laps of swims. A workout's `totalDistance`, `totalEnergyBurned` and `totalSteps` are read only with `READ_DISTANCE`, `READ_TOTAL_CALORIES_BURNED` and `READ_STEPS`, and are `null` without them. For a workout that the app wrote itself, the matching WRITE permissions are enough.
+- **Workouts with totals:** a workout written with a `totalDistance` or a `totalEnergyBurned` is saved with a distance or energy record of its own. Without `WRITE_DISTANCE` or `WRITE_TOTAL_CALORIES_BURNED`, the workout is not written, and `writeWorkoutData()` returns `false`.
+- **Workout routes:** `requestAuthorization()` does not request `READ_EXERCISE_ROUTES`, which the app needs to read the routes of other apps. The user grants it in Health Connect, under **App permissions**, by setting **Exercise routes** to **Always allow** for the app. Without it, such a route has no locations, and its `metadata` holds `route_requires_consent: true`.
+- **Newer types:** `SKIN_TEMPERATURE`, `MINDFULNESS` and `ACTIVITY_INTENSITY` also need a Health Connect version that has them. See [Health Connect features](/docs/flutter-plugins/health/health-connect#health-connect-features).
+
+## Let the app find Health Connect
+
+On Android 11 or later, an app sees another app only when its manifest declares it. Add Health Connect to the `<queries>` element, which the Flutter template already contains:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<queries>
+    <!-- ... the existing PROCESS_TEXT intent -->
+    <package android:name="com.google.android.apps.healthdata" /> <!-- [!code ++] -->
+    <intent> <!-- [!code ++] -->
+        <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /> <!-- [!code ++] -->
+    </intent> <!-- [!code ++] -->
+</queries>
+```
+
+Without the `<package>` entry, the plugin may not see the Health Connect app on Android 11 to 13. `getHealthConnectSdkStatus()` then returns `sdkUnavailableProviderUpdateRequired`, even when the app is installed.
+
+## Link the Health Connect permission screen
+
+The Health Connect permission screen links to your app's privacy policy, and it opens your app through an intent filter or an activity alias. Inside the `<activity>` element of `.MainActivity`, add the intent filter:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<intent-filter>
+    <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+</intent-filter>
+```
+
+Inside `<application>`, add the activity alias:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<activity-alias
+    android:name="ViewPermissionUsageActivity"
+    android:exported="true"
+    android:targetActivity=".MainActivity"
+    android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+    <intent-filter>
+        <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+        <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+    </intent-filter>
+</activity-alias>
+```
+
+Both open `MainActivity`, so the app must show its privacy policy, or lead to it, when it opens this way. To let the alias open another activity, set `android:targetActivity` to that activity. The alias is required: on Android 14 and later, Health Connect closes its permission screen at once for an app without it and grants nothing, so `requestAuthorization()` returns `false`. Google may also require the privacy policy link to approve an app that asks for health permissions.
+
+## Check Health Connect at runtime
+
+Check the Health Connect status before you show health features. `installHealthConnect()` helps only on Android 13 and lower, when the Health Connect app is missing or too old:
+
+```dart
+final status = await health.getHealthConnectSdkStatus();
+if (status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+  // Android 13 and lower: the Health Connect app is missing or too old
+  await health.installHealthConnect();
+} else if (status != HealthConnectSdkStatus.sdkAvailable) {
+  // Health Connect cannot be used here: hide the health features
+}
+```
+
+On Android 14 and later, `installHealthConnect()` does nothing: Health Connect is part of the system there. `sdkUnavailable` means that the app cannot use Health Connect at all, for example on Android 8, or in a work profile on Android 14 and later.
+
+On iOS, `getHealthConnectSdkStatus()` returns `null`, so run this check on Android only. For the status values and the install flow, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+## Request runtime permissions
+
+`requestAuthorization()` requests the Health Connect permissions in the Health Connect permission dialog. Health data needs no other permission, steps and workouts included. The plugin does not use `ACTIVITY_RECOGNITION`: earlier versions of its README asked for it for Google Fit, which the plugin dropped in 11.0.0.
+
+To record workout routes, the app collects the locations itself, so it needs `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION`. Workouts and their distance do not need them. Declare the permissions:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+```
+
+These are dangerous permissions, which Android grants only when the user allows them. Request them at runtime, for example with [`permission_handler`](https://pub.dev/packages/permission_handler):
+
+```dart
+import 'package:permission_handler/permission_handler.dart';
+
+await Permission.location.request(); // workout routes only
+```
+
+For the permission flow on both platforms, see [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Enable history and background access
+
+By default, Health Connect lets an app read data from up to 30 days before the user first granted it a permission. In the background, the app reads only the records it wrote itself.
+
+Two optional permissions lift these limits. Declare the ones that the app needs:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY"/>
+<uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
+```
+
+Both permissions are Health Connect features. They need Android 15, Android 14 with SDK extension 13, or a recent Health Connect app on Android 13 and lower. On devices that support them, detect and request them with:
+
+| Capability | Check support | Request access |
+| --- | --- | --- |
+| Historical data | `isHealthDataHistoryAvailable()` | `requestHealthDataHistoryAuthorization()` |
+| Background reading | `isHealthDataInBackgroundAvailable()` | `requestHealthDataInBackgroundAuthorization()` |
+
+On iOS, which has no such permissions, `isHealthDataHistoryAvailable()` and `isHealthDataInBackgroundAvailable()` return `false`, and the request methods return `true`.
+
+For examples, see [Historical data access](/docs/flutter-plugins/health/health-connect#historical-data-access) and [Background data access](/docs/flutter-plugins/health/health-connect#background-data-access).

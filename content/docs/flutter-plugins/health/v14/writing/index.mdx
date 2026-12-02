@@ -1,0 +1,433 @@
+---
+title: Writing data
+description: Write health and fitness data to Apple HealthKit on iOS and Health Connect on Android, with the write method that matches each data type.
+---
+
+The `Health` class provides a write method per kind of data. All write methods require WRITE permission for the types you write; see [Permissions](/docs/flutter-plugins/health/permissions). For the full API, see the [API reference](https://pub.dev/documentation/health/latest/).
+
+## Write methods
+
+| Method | Data types | Use case | Guide |
+| --- | --- | --- | --- |
+| `writeHealthData` | Most numeric types | General health metrics (weight, height, heart rate, blood glucose and so on) | [Numeric data](/docs/flutter-plugins/health/writing/basic) |
+| `writeHealthDataUUID` | Most numeric types | Like `writeHealthData`, returning the new record's UUID | [Numeric data](/docs/flutter-plugins/health/writing/basic) |
+| `writeWorkoutData` | `WORKOUT` | Exercise sessions with activity types | [Workouts](/docs/flutter-plugins/health/writing/workouts) |
+| `writeWorkoutDataUUID` | `WORKOUT` | Like `writeWorkoutData`, returning the workout's UUID for its route | [Workouts](/docs/flutter-plugins/health/writing/workouts) |
+| `startWorkoutRoute`, `insertWorkoutRouteData`, `finishWorkoutRoute`, `discardWorkoutRoute` | `WORKOUT_ROUTE` | The GPS route of a workout | [Workout routes](/docs/flutter-plugins/health/writing/routes) |
+| `writeSleepSession` | Sleep types | A night of sleep with its stages | [Sleep sessions](/docs/flutter-plugins/health/writing/sleep) |
+| `writeMindfulnessSession` | `MINDFULNESS` | Meditation and other mindfulness sessions | [Mindfulness sessions](/docs/flutter-plugins/health/writing/mindfulness) |
+| `writeBloodPressure` | `BLOOD_PRESSURE_*` | Systolic and diastolic readings | [Blood pressure and oxygen](/docs/flutter-plugins/health/writing/blood) |
+| `writeBloodOxygen` | `BLOOD_OXYGEN` | Blood oxygen saturation | [Blood pressure and oxygen](/docs/flutter-plugins/health/writing/blood) |
+| `writeMeal` | `NUTRITION` | Meals with macronutrients and micronutrients | [Nutrition](/docs/flutter-plugins/health/writing/nutrition) |
+| `writeMenstruationFlow` | `MENSTRUATION_FLOW` | Menstrual cycle tracking | [Specialized types](/docs/flutter-plugins/health/writing/specialized) |
+| `writeSexualActivity` | `SEXUAL_ACTIVITY` | Sexual activity and whether protection was used | [Specialized types](/docs/flutter-plugins/health/writing/specialized) |
+| `writeAudiogram` | `AUDIOGRAM` | Hearing test results (iOS only) | [Specialized types](/docs/flutter-plugins/health/writing/specialized) |
+| `writeInsulinDelivery` | `INSULIN_DELIVERY` | Insulin doses (iOS only) | [Specialized types](/docs/flutter-plugins/health/writing/specialized) |
+| `writeActivityIntensity` | `ACTIVITY_INTENSITY` | Time spent in moderate or vigorous activity (Android only) | [Specialized types](/docs/flutter-plugins/health/writing/specialized) |
+
+To remove data, see [Deleting data](/docs/flutter-plugins/health/deleting).
+
+## Write flow
+
+Request WRITE permission, then write the value. Most write methods return `true` when the platform saves the data and `false` when it does not.
+
+`writeHealthDataUUID` and `writeWorkoutDataUUID` return the new record's UUID instead, or an empty string. An invalid call throws; see [Constraints and errors](#constraints-and-errors).
+
+```dart
+// 1. Request write permissions
+final types = [HealthDataType.WEIGHT];
+final permissions = [HealthDataAccess.WRITE];
+
+await health.requestAuthorization(types, permissions: permissions);
+
+// 2. Write the data
+final success = await health.writeHealthData(
+  value: 70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now(),
+);
+
+if (success) {
+  print('Weight saved successfully');
+} else {
+  print('Failed to save weight');
+}
+```
+
+## Request write permission
+
+Always request WRITE permission before you write. Pass one `HealthDataAccess` value per type:
+
+```dart
+final writeTypes = [
+  HealthDataType.WEIGHT,
+  HealthDataType.HEIGHT,
+  HealthDataType.STEPS,
+];
+
+final granted = await health.requestAuthorization(
+  writeTypes,
+  permissions: List.filled(writeTypes.length, HealthDataAccess.WRITE),
+);
+```
+
+On Android, also declare the write permission of each type, such as `android.permission.health.WRITE_WEIGHT`, in `android/app/src/main/AndroidManifest.xml`; see [Android](/docs/flutter-plugins/health/platform-setup/android).
+
+## Constraints and errors
+
+A write method throws when the write cannot be made, and returns `false` when the platform does not save the data:
+
+| Result | When |
+| --- | --- |
+| `ArgumentError` | The call is invalid, for example the start time is after the end time or the type has a write method of its own. |
+| `HealthException` | The platform or device does not have the data type or workout activity type. Its `errorCode` is `HealthErrorCode.notSupported`. |
+| `UnsupportedError` | Health Connect is not available on the Android device, or the platform does not have the method. `writeAudiogram` and `writeInsulinDelivery` are iOS only, and `writeActivityIntensity` is Android only. The message says why. |
+| `PlatformException` | The platform does not accept the data. Its `code` is `INVALID_ARGUMENT`, except for the route methods; see [Workout routes](/docs/flutter-plugins/health/writing/routes). |
+| `false`, or an empty string from the UUID methods | The platform does not save the data, for example without WRITE permission or when Health Connect rejects the value. |
+
+Write methods throw a plain `PlatformException`, not the `HealthPlatformException` that reads throw. To catch it, import `package:flutter/services.dart`. For the exception types and error codes, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+The rules behind these results:
+
+- **Time range:** most write methods throw an `ArgumentError` when the start time is after the end time. `writeSleepSession` and `writeMindfulnessSession` need the start before the end. On Android, types that Health Connect stores with a duration, such as `STEPS`, must end after they start; see [Numeric data](/docs/flutter-plugins/health/writing/basic#error-handling).
+- **Read-only types:** HealthKit lets apps only read `ELECTROCARDIOGRAM`, `HIGH_HEART_RATE_EVENT`, `LOW_HEART_RATE_EVENT`, `IRREGULAR_HEART_RATE_EVENT`, `WALKING_HEART_RATE`, `ATRIAL_FIBRILLATION_BURDEN`, `APPLE_STAND_HOUR`, `APPLE_MOVE_TIME`, `APPLE_STAND_TIME`, `EXERCISE_TIME`, `SLEEP_WRIST_TEMPERATURE`, `WALKING_ASYMMETRY_PERCENTAGE`, `APPLE_WALKING_STEADINESS` and `APPLE_SLEEPING_BREATHING_DISTURBANCES`. `requestAuthorization` throws an `ArgumentError` for WRITE or READ_WRITE access to them, and so do `writeHealthData` and `writeHealthDataUUID` on iOS.
+- **Other read-only types:** `POWER` and `CYCLING_CADENCE` are read-only on both platforms: `writeHealthData` and `writeHealthDataUUID` throw an `ArgumentError` for them. The characteristics `GENDER`, `BIRTH_DATE` and `BLOOD_TYPE` cannot be written either: WRITE access to one of them makes `requestAuthorization` throw a `PlatformException`.
+- **Types with a write method of their own:** `writeHealthData` and `writeHealthDataUUID` throw an `ArgumentError` before anything is written. They do so for `WORKOUT`, `ACTIVITY_INTENSITY` and `SEXUAL_ACTIVITY`, and on iOS for `INSULIN_DELIVERY` and `MENSTRUATION_FLOW`. They return `false` for `NUTRITION`, on Android for `BLOOD_PRESSURE_SYSTOLIC` and `BLOOD_PRESSURE_DIASTOLIC`, and on iOS for `AUDIOGRAM`. Write these types with the methods in the [Write methods](#write-methods) table.
+- **Recording method:** on iOS, `recordingMethod` must be `manual` or `automatic`; `active` and `unknown` throw an `ArgumentError`. On Android, 14.0.0 fixes writes that stored `manual` as actively recorded and `active` as manual entry. Records written with 13.x keep the swapped method.
+- **Unsupported types:** a data type that the platform does not have throws a `HealthException` with `HealthErrorCode.notSupported`. Examples are `INSULIN_DELIVERY` on Android, and `TOTAL_CALORIES_BURNED`, `DISTANCE_DELTA` and `SLEEP_UNKNOWN` on iOS. On Android, `MINDFULNESS`, `SKIN_TEMPERATURE` and `ACTIVITY_INTENSITY` throw the same where the device's Health Connect does not have them; see [Health Connect](/docs/flutter-plugins/health/health-connect). On iOS, a type that needs a later iOS version than the device runs does not throw: the write returns `false`.
+- **Workout activity types:** `writeWorkoutData` and `writeWorkoutDataUUID` throw a `HealthException` with `HealthErrorCode.notSupported` for an activity type that the platform does not have. Examples are `ARCHERY` on Android and `DANCING` on iOS; see [Workout types](/docs/flutter-plugins/health/data-types#workout-types).
+- **Values set from the type:** for sleep and headache types, the plugin ignores the value you pass and sets it from the type. It ignores a `MINDFULNESS` value too: the session lasts from the start to the end time. On Android, each sleep value written with `writeHealthData` is a sleep session of its own; to write a night with its stages, see [Sleep sessions](/docs/flutter-plugins/health/writing/sleep).
+- **Values the platform rejects:** on Android, `writeHealthData` returns `false` and `writeHealthDataUUID` an empty string when Health Connect rejects the value. Examples are 0 steps and a `VO2_MAX` outside 0 to 100. On iOS, data that HealthKit does not accept, such as a unit that the type cannot use, throws a `PlatformException` with code `INVALID_ARGUMENT`. For the full list, see [Numeric data](/docs/flutter-plugins/health/writing/basic#error-handling).
+- **Write quota:** Health Connect limits how often an app may write. Once a quota is used up, writes return `false` until it refills; see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+For the write behavior that changed in 14.0.0, see [Upgrading from 13.x](/docs/flutter-plugins/health/upgrading).
+
+### Data validation
+
+The plugin checks the call, not whether a value is plausible, so validate values in your app before you write them. On Android, Health Connect rejects values outside its ranges, such as a negative weight, and the write returns `false`:
+
+```dart
+// ✅ Valid
+await health.writeHealthData(
+  value: 70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now(),
+);
+
+// ❌ Invalid - negative weight
+await health.writeHealthData(
+  value: -70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now(),
+); // May fail or be rejected by platform
+
+// ❌ Invalid - future timestamp
+await health.writeHealthData(
+  value: 70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now().add(Duration(days: 1)),
+); // May fail or be rejected by platform
+```
+
+## Common patterns
+
+### Set the timestamp
+
+```dart
+// Current time (most common)
+await health.writeHealthData(
+  value: 72,
+  type: HealthDataType.HEART_RATE,
+  startTime: DateTime.now(),
+);
+
+// Specific past time
+await health.writeHealthData(
+  value: 37.0, // °C
+  type: HealthDataType.BODY_TEMPERATURE,
+  startTime: DateTime(2024, 1, 15, 8, 30),
+);
+```
+
+### Handle a failed write
+
+A write returns `false` when the platform does not save the data, for example because WRITE permission is missing. An invalid call throws instead, so catch errors too:
+
+```dart
+try {
+  final success = await health.writeHealthData(
+    value: 120,
+    type: HealthDataType.BLOOD_GLUCOSE,
+    startTime: DateTime.now(),
+  );
+  
+  if (success) {
+    print('Data saved');
+  } else {
+    print('Write failed - check permissions');
+  }
+} catch (e) {
+  print('Error: $e');
+}
+```
+
+### Write several values
+
+```dart
+Future<void> saveMultipleReadings() async {
+  final readings = [
+    {'type': HealthDataType.WEIGHT, 'value': 70.5},
+    {'type': HealthDataType.HEIGHT, 'value': 1.75},
+    {'type': HealthDataType.BODY_FAT_PERCENTAGE, 'value': Platform.isIOS ? 0.185 : 18.5},
+  ];
+  
+  for (var reading in readings) {
+    await health.writeHealthData(
+      value: reading['value'] as double,
+      type: reading['type'] as HealthDataType,
+      startTime: DateTime.now(),
+    );
+  }
+}
+```
+
+Each value is in its type's default unit: `WEIGHT` in kilograms and `HEIGHT` in meters. A percentage such as `BODY_FAT_PERCENTAGE` goes from 0 to 100 on Android and is a fraction on iOS, where 0.185 is 18.5%.
+
+## Quick reference
+
+One call per write method. For details, follow the guide links in the [Write methods](#write-methods) table.
+
+### Generic write
+
+Use `writeHealthData` for most numeric types. Units default per type, but you can provide one on iOS.
+
+```dart
+final ok = await health.writeHealthData(
+  value: 70,
+  type: HealthDataType.HEART_RATE,
+  startTime: start,
+  endTime: end,
+  recordingMethod: RecordingMethod.manual, // iOS: only manual/automatic
+);
+```
+
+### Generic write with UUID
+
+`writeHealthDataUUID` takes the same arguments and returns the new record's UUID, or an empty string when the platform does not save it:
+
+```dart
+final uuid = await health.writeHealthDataUUID(
+  value: 2130,
+  type: HealthDataType.STEPS,
+  startTime: start,
+  endTime: end,
+  recordingMethod: RecordingMethod.manual,
+);
+```
+
+### Workout
+
+On Android, `totalEnergyBurned` and `totalDistance` are records of their own, which need the `WRITE_TOTAL_CALORIES_BURNED` and `WRITE_DISTANCE` permissions. Without them, the workout is not written:
+
+```dart
+final ok = await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: end,
+  totalEnergyBurned: 400, // kcal
+  totalDistance: 3000,    // meters
+  title: 'Evening run',    // Android only
+  recordingMethod: RecordingMethod.automatic,
+);
+```
+
+### Workout route
+
+A route builder collects the locations of a workout and attaches them to the workout's UUID. For the permissions a route needs, see [Workout routes](/docs/flutter-plugins/health/writing/routes). Here `locations` is a list of `WorkoutRouteLocation` values in ascending time order:
+
+```dart
+final builderId = await health.startWorkoutRoute();
+await health.insertWorkoutRouteData(builderId: builderId, locations: locations);
+
+final workoutUuid = await health.writeWorkoutDataUUID(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: start,
+  end: end,
+);
+
+if (workoutUuid == null || workoutUuid.isEmpty) {
+  await health.discardWorkoutRoute(builderId);
+} else {
+  await health.finishWorkoutRoute(builderId: builderId, workoutUuid: workoutUuid);
+}
+```
+
+### Sleep session
+
+`writeSleepSession` writes a night with its stages in one call. Request WRITE access to one sleep type, such as `SLEEP_ASLEEP`: all sleep types share one permission.
+
+```dart
+final bedtime = DateTime(2026, 11, 9, 23, 0);
+DateTime at(int minutes) => bedtime.add(Duration(minutes: minutes));
+
+bool saved = await health.writeSleepSession(
+  startTime: bedtime,
+  endTime: at(480),
+  stages: [
+    SleepSessionStage(type: HealthDataType.SLEEP_AWAKE_IN_BED, startTime: at(0), endTime: at(20)),
+    SleepSessionStage(type: HealthDataType.SLEEP_LIGHT, startTime: at(20), endTime: at(120)),
+    SleepSessionStage(type: HealthDataType.SLEEP_DEEP, startTime: at(120), endTime: at(200)),
+    SleepSessionStage(type: HealthDataType.SLEEP_REM, startTime: at(200), endTime: at(260)),
+    SleepSessionStage(type: HealthDataType.SLEEP_LIGHT, startTime: at(260), endTime: at(470)),
+    SleepSessionStage(type: HealthDataType.SLEEP_AWAKE, startTime: at(470), endTime: at(480)),
+  ],
+  title: 'Night', // stored on Android only, as are notes
+);
+```
+
+### Mindfulness session
+
+`writeMindfulnessSession` writes a session such as a meditation. Only Android stores its type, title and notes. On Android, check `isMindfulnessSessionAvailable` first:
+
+```dart
+final now = DateTime.now();
+
+if (await health.isMindfulnessSessionAvailable()) {
+  bool saved = await health.writeMindfulnessSession(
+    startTime: now.subtract(const Duration(minutes: 10)),
+    endTime: now,
+    sessionType: MindfulnessSessionType.BREATHING, // Android only, as are title and notes
+    title: 'Morning practice',
+  );
+}
+```
+
+### Blood pressure
+
+```dart
+await health.writeBloodPressure(
+  systolic: 120,
+  diastolic: 80,
+  startTime: time,
+  clientRecordId: 'my-id-1', // optional
+  clientRecordVersion: 1.0,  // optional
+);
+```
+
+### Blood oxygen
+
+HealthKit stores the saturation as a fraction, so iOS takes `0.98` for 98%:
+
+```dart
+await health.writeBloodOxygen(
+  saturation: Platform.isIOS ? 0.98 : 98,
+  startTime: time,
+  recordingMethod: RecordingMethod.automatic,
+);
+```
+
+### Meal
+
+`writeMeal` supports many micronutrients, all in grams; pass the values you have. On Android, a meal must end after it starts, and on iOS it needs at least one nutrient that HealthKit stores.
+
+```dart
+await health.writeMeal(
+  mealType: MealType.DINNER,
+  startTime: start,
+  endTime: end,
+  name: 'Pasta',
+  caloriesConsumed: 850,
+  protein: 32,
+  fatTotal: 28,
+  carbohydrates: 110,
+  // ...many micronutrients supported; pass what you have
+);
+```
+
+### Menstruation flow
+
+On iOS, `writeMenstruationFlow` is the only way to write `MENSTRUATION_FLOW`: `writeHealthData` throws an `ArgumentError` for it. Health Connect saves the entry at `startTime` and HealthKit at `endTime`, so pass the same time for both:
+
+```dart
+await health.writeMenstruationFlow(
+  flow: MenstrualFlow.medium,
+  isStartOfCycle: true,
+  startTime: time,
+  endTime: time,
+);
+```
+
+### Sexual activity
+
+`writeSexualActivity` writes a sexual activity entry and whether protection was used. On Android, the record has no duration and is saved at `startTime`:
+
+```dart
+await health.writeSexualActivity(
+  protectionUsed: SexualActivityProtection.protected,
+  startTime: time,
+  recordingMethod: RecordingMethod.manual,
+);
+```
+
+### Audiogram (iOS only)
+
+```dart
+await health.writeAudiogram(
+  frequencies: [125, 500, 1000, 2000, 4000, 8000],
+  leftEarSensitivities:  [49, 54, 89, 52, 77, 35],
+  rightEarSensitivities: [76, 66, 90, 22, 85, 45],
+  startTime: start,
+  endTime: end,
+  metadata: { // optional
+    'HKExternalUUID': 'your-id',
+    'HKDeviceName': 'device name',
+  },
+);
+```
+
+### Insulin delivery (iOS only)
+
+`writeInsulinDelivery` takes positional arguments: the units, the reason, and the start and end times. On iOS, it is the only way to write `INSULIN_DELIVERY`:
+
+```dart
+await health.writeInsulinDelivery(
+  5.0,
+  InsulinDeliveryReason.BOLUS,
+  start,
+  end,
+);
+```
+
+### Activity intensity (Android only)
+
+Check `isActivityIntensityAvailable` first: where the device's Health Connect has no activity intensity, the call throws a `HealthException` with `HealthErrorCode.notSupported`. On iOS, it throws an `UnsupportedError`.
+
+```dart
+await health.writeActivityIntensity(
+  intensityLevel: ActivityIntensityLevel.moderate,
+  startTime: start,
+  endTime: end,
+  recordingMethod: RecordingMethod.manual,
+);
+```
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- The methods whose names start with `write` throw an `UnsupportedError` when Health Connect is not available. Check `getHealthConnectSdkStatus` first; see [Health Connect](/docs/flutter-plugins/health/health-connect).
+- The plugin ignores `unit`: Health Connect stores each type in its default unit.
+- A value that Health Connect rejects, or a write over the quota, returns `false`.
+- `clientRecordId` and `clientRecordVersion` let a later write replace a record instead of adding a copy.
+
+</Tab>
+<Tab value="iOS">
+
+- Percentages are fractions: 0.98 is 98%.
+- Types that HealthKit lets apps only read throw an `ArgumentError`.
+- A type that needs a later iOS version than the device runs returns `false`.
+- `clientRecordId` and `clientRecordVersion` are ignored. To write a workout again, use `WorkoutMetadata.syncIdentifier` and `syncVersion`; see [Workouts](/docs/flutter-plugins/health/writing/workouts).
+
+</Tab>
+</Tabs>

@@ -1,0 +1,519 @@
+---
+title: Reading data
+description: Choose a read method for data points, pages, intervals, step totals or changes, then filter, sort and process the results.
+---
+
+The `Health` class reads individual data points, pages of points, interval aggregates, step totals and, on Android, changes since your last sync. Before you read, call `configure()` and request authorization for the types you read; see [Permissions](/docs/flutter-plugins/health/permissions). For the full API, see the [API reference on pub.dev](https://pub.dev/documentation/health/latest/).
+
+<Cards>
+<Card title="Data points" href="/docs/flutter-plugins/health/reading/basic" icon="Timeline">
+
+Fetch the individual data points of a time range, or the newest ones.
+
+</Card>
+<Card title="Data pages" href="/docs/flutter-plugins/health/reading/pages" icon="Layers">
+
+Read large time ranges page by page with bounded memory.
+
+</Card>
+<Card title="Interval data" href="/docs/flutter-plugins/health/reading/interval" icon="Insights">
+
+Fetch data aggregated into fixed time intervals, such as hours or days.
+
+</Card>
+<Card title="Step totals" href="/docs/flutter-plugins/health/reading/steps" icon="Run">
+
+Get the total step count for a time period.
+
+</Card>
+<Card title="Change tracking" href="/docs/flutter-plugins/health/reading/changes" icon="Sync">
+
+Sync the records added, updated or deleted in Health Connect.
+
+</Card>
+</Cards>
+
+## Compare the methods
+
+| Method | Granularity | Types | Aggregation | Performance |
+| --- | --- | --- | --- | --- |
+| `getHealthDataFromTypes` | Individual points | Multiple | None | Holds every point in memory; good for short ranges |
+| `getHealthDataFromTypes` with `limit` | Newest points per type | Multiple | None | Reads only the newest pages |
+| `getHealthDataPages` | Individual points, page by page | Multiple | None | Bounded memory; stops when canceled |
+| `getHealthIntervalDataFromTypes` | One point per interval with data | Multiple | Sum, average or minutes | Computed natively; good for charts |
+| `getTotalStepsInInterval` | Single number | Steps only | Full sum | Fastest for steps |
+| `getHealthDataByUUID` | One record | One | None | One record per call |
+| `getChanges` (Android only) | Changes since a token | The token's types | None | Reads only what changed |
+
+To replace the deprecated `getHealthAggregateDataFromTypes`, which throws `UnsupportedError`, see [Replace aggregate reads](/docs/flutter-plugins/health/upgrading#replace-aggregate-reads).
+
+## Read flow
+
+```dart
+// 1. Configure Health
+await health.configure();
+
+// 2. Request permissions
+await health.requestAuthorization([HealthDataType.STEPS]);
+
+// 3. Choose reading method based on use case
+final data = await health.getHealthDataFromTypes(
+  types: [HealthDataType.STEPS],
+  startTime: DateTime.now().subtract(Duration(hours: 24)),
+  endTime: DateTime.now(),
+);
+
+// 4. Process results
+for (var point in data) {
+  print('${point.type}: ${point.value} ${point.unit}');
+}
+```
+
+`getHealthDataFromTypes` also accepts a recording-method filter, a preferred unit per type and a `limit`. For the units each platform converts to, see [Request preferred units](/docs/flutter-plugins/health/reading/basic#request-preferred-units).
+
+```dart
+final points = await health.getHealthDataFromTypes(
+  types: [
+    HealthDataType.HEART_RATE,
+    HealthDataType.STEPS,
+    HealthDataType.WEIGHT,
+  ],
+  startTime: start,
+  endTime: end,
+  // Optional: filter out entries by recording method
+  recordingMethodsToFilter: const [
+    // RecordingMethod.manual,
+  ],
+  // Optional: request a specific unit per type
+  preferredUnits: {
+    HealthDataType.WEIGHT: HealthDataUnit.POUND,
+  },
+  // Optional: only the newest points of each type
+  limit: 100,
+);
+```
+
+## Query patterns
+
+### Single type
+
+```dart
+final heartRateData = await health.getHealthDataFromTypes(
+  types: [HealthDataType.HEART_RATE],
+  startTime: start,
+  endTime: end,
+);
+```
+
+### Multiple types
+
+```dart
+final vitalSigns = await health.getHealthDataFromTypes(
+  types: [
+    HealthDataType.HEART_RATE,
+    HealthDataType.BLOOD_OXYGEN,
+    HealthDataType.BLOOD_PRESSURE_SYSTOLIC,
+    HealthDataType.BLOOD_PRESSURE_DIASTOLIC,
+  ],
+  startTime: start,
+  endTime: end,
+);
+```
+
+To reuse groups of types across queries, define them as lists:
+
+```dart
+// All activity types
+final activityTypes = [
+  HealthDataType.STEPS,
+  // Distance has a different type on each platform
+  Platform.isAndroid ? HealthDataType.DISTANCE_DELTA : HealthDataType.DISTANCE_WALKING_RUNNING,
+  HealthDataType.ACTIVE_ENERGY_BURNED,
+  HealthDataType.FLIGHTS_CLIMBED,
+];
+
+// All vital signs
+final vitalSigns = [
+  HealthDataType.HEART_RATE,
+  HealthDataType.BLOOD_PRESSURE_SYSTOLIC,
+  HealthDataType.BLOOD_PRESSURE_DIASTOLIC,
+  HealthDataType.BLOOD_OXYGEN,
+  HealthDataType.BODY_TEMPERATURE,
+  HealthDataType.RESPIRATORY_RATE,
+];
+
+// All body measurements
+final bodyMeasurements = [
+  HealthDataType.WEIGHT,
+  HealthDataType.HEIGHT,
+  HealthDataType.BODY_MASS_INDEX,
+  HealthDataType.BODY_FAT_PERCENTAGE,
+];
+```
+
+A read throws a `HealthException` with `HealthErrorCode.notSupported` before it reads anything when one of its types is not available on the platform. For the types of each platform, see [Data types](/docs/flutter-plugins/health/data-types).
+
+### Newest points
+
+With a `limit`, the read returns only the newest points of each type, for example the latest weight:
+
+```dart
+List<HealthDataPoint> latest = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WEIGHT],
+  startTime: now.subtract(const Duration(days: 365)),
+  endTime: now,
+  limit: 1,
+);
+```
+
+For how `limit` reads the range, see [Read the newest points](/docs/flutter-plugins/health/reading/basic#read-the-newest-points).
+
+### Time ranges
+
+```dart
+// Last 24 hours
+final now = DateTime.now();
+final yesterday = now.subtract(Duration(hours: 24));
+
+// Today (since midnight)
+final today = DateTime(now.year, now.month, now.day);
+
+// This week
+final weekStart = now.subtract(Duration(days: now.weekday - 1));
+final weekStartMidnight = DateTime(weekStart.year, weekStart.month, weekStart.day);
+
+// This month
+final monthStart = DateTime(now.year, now.month, 1);
+
+// Custom range
+final customStart = DateTime(2024, 1, 1);
+final customEnd = DateTime(2024, 12, 31);
+```
+
+## Fetch a record by UUID
+
+`getHealthDataByUUID` reads one data point by its `uuid` and `type`, for example a point your app stored in its database:
+
+```dart
+HealthDataPoint? healthPoint = await health.getHealthDataByUUID(
+  uuid: 'E9F2EEAD-8FC5-4CE5-9FF5-7C4E535FB8B8',
+  type: HealthDataType.WORKOUT,
+);
+```
+
+It returns `null` if no record has that UUID. On Android, it also returns `null` when the record has no data of `type`, for example a sleep session without the requested stage. An empty `uuid` throws a `HealthException` with `HealthErrorCode.invalidArgument`.
+
+On Android, all points of one record share its UUID, such as the samples of a heart rate record. For such a UUID, the method returns the record's first point of `type`.
+
+Without READ permission, it returns only the app's own records and `null` for those of other apps. On Android, without READ or WRITE permission, it throws a `HealthPlatformException` with `HealthErrorCode.permissionDenied`.
+
+## Reads without the read permission
+
+In `getHealthDataFromTypes` and `getHealthDataPages`, a missing READ permission is not an error: the read returns only the data the app wrote itself. The details depend on the platform:
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+Health Connect lets the app read its own records with the type's WRITE permission, and every page of such a read has `HealthDataPage.readPermissionDenied` set. `getHealthIntervalDataFromTypes` and `getTotalStepsInInterval` cover the data of every app, so without READ permission they throw a `HealthPlatformException` with `HealthErrorCode.permissionDenied`.
+
+</Tab>
+<Tab value="iOS">
+
+HealthKit hides a denied read: every read method sees only the samples the app saved itself. A type the app never requested authorization for throws a `HealthPlatformException` with `HealthErrorCode.permissionDenied`.
+
+</Tab>
+</Tabs>
+
+See [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Background reads (Android)
+
+Without the `READ_HEALTH_DATA_IN_BACKGROUND` permission, Health Connect lets an app in the background read only the records it wrote itself. A read with the type's READ permission, `getHealthIntervalDataFromTypes` and `getTotalStepsInInterval` then throw a `HealthPlatformException` with `HealthErrorCode.permissionDenied`.
+
+This also happens on a later page of a read that started in the foreground. To request the permission, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+## Value normalization
+
+- For the sleep, headache and mindfulness types, the value of a point that the plugin reads is its duration in minutes, on both platforms. In `getHealthIntervalDataFromTypes`, the value of a sleep point is the minutes of its interval that the type covers. A point that you create with the `HealthDataPoint` constructor or `HealthDataPoint.fromJson` keeps the value you pass.
+- On Android, the plugin computes `BODY_MASS_INDEX` from `WEIGHT` and `HEIGHT`: one point per weight, divided by the square of the latest height. Both are read in the time range, and without a height there are no points. Computed points have an empty `uuid`, `sourceId` and `sourceName`.
+
+For examples, see [Sleep, headache and mindfulness values](/docs/flutter-plugins/health/reading/basic#sleep-headache-and-mindfulness-values).
+
+## Recording methods
+
+Each `HealthDataPoint` has a `recordingMethod`: `automatic`, `manual`, `active` or `unknown`.
+
+- **iOS:** only `automatic` and `manual` are valid for writes. Reads map to those values where available.
+- **Android:** all four values can be present, based on Health Connect metadata. Workout and sleep stage points read as `unknown`, whatever the recording method of their session. `recordingMethodsToFilter` still filters them by the method of their session.
+
+To exclude recording methods at query time, pass `recordingMethodsToFilter`:
+
+```dart
+final data = await health.getHealthDataFromTypes(
+  types: [HealthDataType.STEPS],
+  startTime: start,
+  endTime: end,
+  // Exclude manual entries
+  recordingMethodsToFilter: [RecordingMethod.manual],
+);
+```
+
+On Android, the plugin leaves the records out after Health Connect returns them, so the filter does not save Health Connect calls. In `getHealthIntervalDataFromTypes`, Android filters only the sleep types.
+
+On iOS, only `RecordingMethod.manual` can be left out: HealthKit marks only the samples the user entered, and the other values have no effect.
+
+To filter a list you already fetched, filter on the `recordingMethod` field:
+
+```dart
+List<HealthDataPoint> filterByRecordingMethod(
+  List<HealthDataPoint> points,
+  RecordingMethod method,
+) {
+  return points.where((p) => p.recordingMethod == method).toList();
+}
+```
+
+## Process results
+
+### Remove duplicates
+
+Reads return the points of each type without duplicates. To combine the points of several reads, remove duplicates with `removeDuplicates`:
+
+```dart
+var points = health.removeDuplicates([...lastWeek, ...thisWeek]);
+```
+
+`removeDuplicates` compares points with `==`, which compares every field except `workoutSummary`, including `sourceDeviceId`, `deviceModel` and the contents of `metadata`. Points read with 14.0.0 therefore do not equal the points that 13.x read.
+
+To match points only by the record they come from, compare `type`, `uuid` and `dateFrom`:
+
+```dart
+final seen = <(HealthDataType, String, DateTime)>{};
+points = points.where((p) => seen.add((p.type, p.uuid, p.dateFrom))).toList();
+```
+
+### Sort
+
+```dart
+// Sort by date (newest first)
+data.sort((a, b) => b.dateTo.compareTo(a.dateTo));
+
+// Sort by date (oldest first)
+data.sort((a, b) => a.dateTo.compareTo(b.dateTo));
+
+// Sort by value
+data.sort((a, b) {
+  final aValue = (a.value as NumericHealthValue).numericValue;
+  final bValue = (b.value as NumericHealthValue).numericValue;
+  return bValue.compareTo(aValue);
+});
+```
+
+### Group by type
+
+```dart
+Map<HealthDataType, List<HealthDataPoint>> groupByType(
+  List<HealthDataPoint> data,
+) {
+  final Map<HealthDataType, List<HealthDataPoint>> grouped = {};
+  
+  for (var point in data) {
+    grouped.putIfAbsent(point.type, () => []);
+    grouped[point.type]!.add(point);
+  }
+  
+  return grouped;
+}
+
+// Usage
+final allData = await health.getHealthDataFromTypes(...);
+final grouped = groupByType(allData);
+
+print('Heart rate points: ${grouped[HealthDataType.HEART_RATE]?.length ?? 0}');
+print('Step points: ${grouped[HealthDataType.STEPS]?.length ?? 0}');
+```
+
+### Extract numeric values
+
+```dart
+List<double> extractNumericValues(List<HealthDataPoint> points) {
+  return points
+      .where((p) => p.value is NumericHealthValue)
+      .map((p) => (p.value as NumericHealthValue).numericValue.toDouble())
+      .toList();
+}
+```
+
+### Handle value types
+
+A data point's `value` is a `HealthValue`. Its concrete class depends on the data type:
+
+| Value type | Used for | Key properties |
+| --- | --- | --- |
+| `NumericHealthValue` | Most metrics, such as `STEPS`, `WEIGHT`, `HEIGHT`, `HEART_RATE`, `BLOOD_GLUCOSE` and `BODY_TEMPERATURE`; the sleep, headache and mindfulness types; every point of `getHealthIntervalDataFromTypes` | `numericValue` |
+| `WorkoutHealthValue` | `WORKOUT` | `workoutActivityType`, `totalEnergyBurned`, `totalDistance`, `swimming`, `totalSteps` (Android only) and, on iOS, `duration`, `workoutEvents` and more |
+| `WorkoutRouteHealthValue` | `WORKOUT_ROUTE` | `locations`, `workoutUuid` (iOS only) |
+| `AudiogramHealthValue` | `AUDIOGRAM` | `frequencies`, `leftEarSensitivities`, `rightEarSensitivities`, whose entries may be `null` |
+| `ElectrocardiogramHealthValue` | `ELECTROCARDIOGRAM` | `voltageValues`, `averageHeartRate`, `classification` |
+| `NutritionHealthValue` | `NUTRITION` | `calories`, `protein`, `carbs`, `fat`, `mealType` |
+| `InsulinDeliveryHealthValue` | `INSULIN_DELIVERY` | `units`, `reason` |
+| `MenstruationFlowHealthValue` | `MENSTRUATION_FLOW` | `flow`, which may be `null`, and `isStartOfCycle` (iOS only) |
+| `SexualActivityHealthValue` | `SEXUAL_ACTIVITY` | `protectionUsed` |
+| `ActivityIntensityHealthValue` | `ACTIVITY_INTENSITY` | `intensityLevel`, `minutes` |
+| `SkinTemperatureHealthValue` | `SKIN_TEMPERATURE` | `temperatureDelta`, `baseline`, `measurementLocation`, `temperature` |
+
+Check the type before you read its properties:
+
+```dart
+void processHealthValue(HealthDataPoint point) {
+  final value = point.value;
+  
+  if (value is NumericHealthValue) {
+    print('Numeric: ${value.numericValue}');
+  } else if (value is WorkoutHealthValue) {
+    print('Workout: ${value.workoutActivityType.name}');
+  } else if (value is WorkoutRouteHealthValue) {
+    print('Route: ${value.locations.length} locations');
+  } else if (value is NutritionHealthValue) {
+    print('Meal: ${value.name}');
+  } else if (value is AudiogramHealthValue) {
+    print('Audiogram: ${value.frequencies.length} frequencies');
+  } else if (value is ElectrocardiogramHealthValue) {
+    print('ECG: ${value.averageHeartRate} bpm');
+  } else if (value is InsulinDeliveryHealthValue) {
+    print('Insulin: ${value.units} units');
+  } else if (value is MenstruationFlowHealthValue) {
+    print('Flow: ${value.flow?.name}');
+  } else if (value is SexualActivityHealthValue) {
+    print('Protection used: ${value.protectionUsed.name}');
+  } else if (value is ActivityIntensityHealthValue) {
+    print('Intensity: ${value.intensityLevel.name} for ${value.minutes} minutes');
+  } else if (value is SkinTemperatureHealthValue) {
+    print('Skin temperature change: ${value.temperatureDelta}');
+  }
+}
+```
+
+For examples of each value type, see [Value types](/docs/flutter-plugins/health/reading/basic#value-types).
+
+## Performance
+
+### Large datasets
+
+`getHealthDataFromTypes` reads about `Health.pageSize` points per platform call, 20,000 by default, and parses large replies in a worker isolate. It still returns every point in one list, and months of heart rate data can be millions of points.
+
+For large ranges, read page by page with `getHealthDataPages`:
+
+```dart
+await for (final page in health.getHealthDataPages(
+  types: [HealthDataType.HEART_RATE, HealthDataType.STEPS],
+  startTime: lastSync,
+  endTime: now,
+)) {
+  await store(page.points); // the next page is read after this
+}
+```
+
+For the page size and where parsing runs, see [Data pages](/docs/flutter-plugins/health/reading/pages).
+
+### Paginate
+
+`getHealthDataPages` splits a range into pages for you. To resume a long sync after an interruption, read the range in windows of a week or a month and record your progress per window. See [Resume a sync](/docs/flutter-plugins/health/reading/pages#resume-a-sync).
+
+### Cache
+
+```dart
+class HealthDataCache {
+  final Map<String, CachedData> _cache = {};
+  final Duration _cacheExpiry = Duration(minutes: 5);
+  
+  Future<List<HealthDataPoint>> getWithCache({
+    required List<HealthDataType> types,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final key = '${types.join(',')}_${start.toIso8601String()}_${end.toIso8601String()}';
+    
+    // Check cache
+    if (_cache.containsKey(key)) {
+      final cached = _cache[key]!;
+      if (DateTime.now().difference(cached.timestamp) < _cacheExpiry) {
+        return cached.data;
+      }
+    }
+    
+    // Fetch fresh data
+    final data = await health.getHealthDataFromTypes(
+      types: types,
+      startTime: start,
+      endTime: end,
+    );
+    
+    // Update cache
+    _cache[key] = CachedData(
+      data: data,
+      timestamp: DateTime.now(),
+    );
+    
+    return data;
+  }
+  
+  void clearCache() => _cache.clear();
+}
+
+class CachedData {
+  final List<HealthDataPoint> data;
+  final DateTime timestamp;
+  
+  CachedData({required this.data, required this.timestamp});
+}
+```
+
+### Health Connect quotas (Android)
+
+Health Connect limits how often each app may call it, and every page of a read is a call. When a quota is used up, reads throw a `HealthPlatformException` with `HealthErrorCode.rateLimitExceeded` until the quota refills.
+
+Read large ranges in the foreground, prefer a few long reads to many short ones, and use [change tracking](/docs/flutter-plugins/health/reading/changes) instead of reading data again. See [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Error handling
+
+### Catch errors
+
+Read methods throw a `HealthPlatformException` when Health Connect or HealthKit reports an error. It is both a `HealthException` and a `PlatformException`, so catch it before either. Its `errorCode` says what went wrong, and `isRetryable` whether the same call may succeed later:
+
+```dart
+try {
+  final data = await health.getHealthDataFromTypes(
+    types: [HealthDataType.HEART_RATE],
+    startTime: start,
+    endTime: end,
+  );
+} on HealthPlatformException catch (e) {
+  // Errors that Health Connect or HealthKit reports
+  print('Platform error: ${e.errorCode.name} (${e.platformCode}), retryable: ${e.isRetryable}');
+} on HealthException catch (e) {
+  // Errors the plugin raises before it reads, such as an unsupported type
+  print('Health error: ${e.errorCode.name} - ${e.cause}');
+} on UnsupportedError catch (e) {
+  // Health Connect is not available on this device
+  print('Health Connect not available: ${e.message}');
+}
+```
+
+The plugin never retries on its own. For the error codes and what each read method does on failure, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+### Checks before a read
+
+Reads make these checks before they read any data, so you do not need to make them yourself:
+
+| Check | Error |
+| --- | --- |
+| Health Connect is available (Android) | `UnsupportedError`, whose message says why |
+| Each type is available on the platform and, on Android, on the device | `HealthException` with `HealthErrorCode.notSupported` |
+| Each preferred unit is one that Health Connect converts to (Android) | `HealthException` with `HealthErrorCode.invalidArgument` |
+| `limit` is not negative (`getHealthDataFromTypes`) | `ArgumentError` |
+| `pageSize` is from 1 to 50,000 (`getHealthDataPages`) | `RangeError` |
+
+An empty `types` list, or a `startTime` that is not before `endTime`, returns no data. Do not make reads depend on `hasPermissions`: on iOS, it returns `null` for READ access. A read without READ permission returns the app's own data instead of failing.
+
+For Health Connect availability checks, see [Health Connect](/docs/flutter-plugins/health/health-connect).

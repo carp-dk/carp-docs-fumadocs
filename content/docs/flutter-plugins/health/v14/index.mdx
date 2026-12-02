@@ -1,0 +1,217 @@
+---
+title: Health
+description: Read and write health and fitness data from Apple Health on iOS and Google Health Connect on Android with one Flutter API.
+icon: Heart
+---
+
+The `health` plugin gives Flutter apps one API for reading and writing health and fitness data on both mobile platforms:
+
+- **iOS:** Apple Health, through Apple's HealthKit framework.
+- **Android:** Google Health Connect.
+
+<Chips>
+<Chip href="https://pub.dev/packages/health" icon="Package" tone="primary">pub.dev</Chip>
+<Chip href="https://pub.dev/documentation/health/latest/" icon="Description" tone="tertiary">API reference</Chip>
+<Chip href="https://github.com/carp-dk/carp-health-flutter" icon="Code" tone="success">GitHub</Chip>
+</Chips>
+
+<Callout type="info" title="Breaking changes in 14.0.0">
+
+`health` 14.0.0 raises the SDK requirements and changes what several methods return and throw. To update a 13.x app, see [Upgrading from 13.x](/docs/flutter-plugins/health/upgrading).
+
+</Callout>
+
+Typical use cases:
+
+| App type | Typical data |
+| --- | --- |
+| Fitness | Workouts, steps, calories, activity levels |
+| Health monitoring | Vital signs such as heart rate, blood pressure and oxygen levels |
+| Wellness | Sleep, mindfulness, water intake, daily activities |
+| Medical | Blood glucose, insulin delivery, symptoms, health measurements |
+
+## Features
+
+### Reading data
+
+- Read individual data points, or only the newest ones of each type.
+- Read long time ranges page by page, off the UI thread.
+- Get time-bucketed aggregates (hourly, daily, weekly).
+- Read workouts with their distance and energy totals.
+- Calculate step totals.
+- Track the changes since the last read (Android only).
+
+```dart
+// Get last 24 hours of step data
+final data = await health.getHealthDataFromTypes(
+  types: [HealthDataType.STEPS],
+  startTime: yesterday,
+  endTime: now,
+);
+```
+
+See [Reading data](/docs/flutter-plugins/health/reading).
+
+### Writing data
+
+- Write numeric health data.
+- Save workouts, including swims with their laps, and record workout routes.
+- Write sleep sessions with their stages, and mindfulness sessions.
+- Log meals with nutrition information.
+- Record specialized data, such as menstruation flow, sexual activity and audiograms (iOS only).
+
+```dart
+// Save weight measurement
+await health.writeHealthData(
+  value: 70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now(),
+);
+```
+
+See [Writing data](/docs/flutter-plugins/health/writing).
+
+### Permissions
+
+- Request granular permissions per data type.
+- Check permission status.
+- Handle read and write access separately.
+- Use the platform-specific permission flows.
+- On iOS, check whether a request would show the authorization sheet.
+- On Android, check which Health Connect features the device has.
+
+```dart
+// Request read access
+final granted = await health.requestAuthorization(
+  [HealthDataType.STEPS],
+  permissions: [HealthDataAccess.READ],
+);
+```
+
+See [Permissions](/docs/flutter-plugins/health/permissions).
+
+### Supported data
+
+The plugin supports over 150 health data types, including:
+
+| Category | Data |
+| --- | --- |
+| Activity | Steps, distance, calories, workouts, flights climbed |
+| Fitness | VO2 max, power, cycling cadence, running metrics (iOS) |
+| Body measurements | Weight, height, BMI, body fat %, lean mass |
+| Vital signs | Heart rate, blood pressure, blood oxygen, temperature |
+| Nutrition | Meals, water, calories, macros, micronutrients |
+| Sleep | Sleep stages, in bed time, asleep time, REM, deep sleep |
+| Mindfulness | Mindfulness sessions |
+| Reproductive | Menstruation flow, cycle tracking, sexual activity |
+| Mobility and hearing (iOS) | Walking steadiness, falls, audio exposure |
+
+For every type, its unit and its platform availability, see [Data types](/docs/flutter-plugins/health/data-types).
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Dart SDK | 3.12 or later |
+| Flutter | 3.44 or later |
+| Android | `minSdk` 26 (Android 8.0) or later; Health Connect needs Android 9 (API 28) or later |
+| Android build | `compileSdk` 37 or later, Android Gradle plugin 9.1.0 or later and Gradle 9.3.1 or later |
+| iOS | 15.0 or later; some data types need iOS 16, 17 or 18 |
+
+From Android 14, Health Connect is part of Android and updates with the system. On Android 9 to 13, the user installs the Health Connect app from Google Play.
+
+Each platform needs its own configuration before you use the plugin:
+
+<Cards>
+<Card title="Android" href="/docs/flutter-plugins/health/platform-setup/android" icon="Android">
+
+Configure the build, the manifest and MainActivity for Health Connect.
+
+</Card>
+<Card title="iOS" href="/docs/flutter-plugins/health/platform-setup/ios" icon="Iphone">
+
+Enable HealthKit and add the `Info.plist` usage descriptions.
+
+</Card>
+</Cards>
+
+## How it works
+
+<Steps>
+<Step title="Set up your project">
+
+Add the plugin to your `pubspec.yaml`, set the Android build to `compileSdk` 37 and configure the platform-specific settings. See [Installation](/docs/flutter-plugins/health/installation).
+
+</Step>
+<Step title="Check Health Connect (Android)">
+
+On Android, check `getHealthConnectSdkStatus()` before other calls: without Health Connect, most of them throw an `UnsupportedError`. See [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+</Step>
+<Step title="Request permissions">
+
+Ask the user for permission to access specific health data types. See [Permissions](/docs/flutter-plugins/health/permissions).
+
+</Step>
+<Step title="Read or write data">
+
+Use the `Health` API to read existing data or write new measurements. See [Reading data](/docs/flutter-plugins/health/reading) and [Writing data](/docs/flutter-plugins/health/writing).
+
+</Step>
+</Steps>
+
+## Example
+
+Configure the plugin, request permission and read today's step count:
+
+```dart
+import 'package:health/health.dart';
+
+Future<void> printStepsToday() async {
+  // 1. Create Health instance
+  final health = Health();
+  await health.configure();
+
+  // 2. Request permissions
+  final types = [HealthDataType.STEPS];
+  final requested = await health.requestAuthorization(types);
+
+  if (requested) {
+    // 3. Read today's steps
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day);
+    final steps = await health.getTotalStepsInInterval(midnight, now);
+
+    print('Steps today: $steps');
+  }
+}
+```
+
+`getTotalStepsInInterval()` returns 0 when there are no steps. It throws a `HealthPlatformException` when Health Connect or HealthKit reports an error, for example `rateLimitExceeded` when the app has used up its Health Connect quota. See [Error handling](/docs/flutter-plugins/health/error-handling).
+
+The [example app](https://github.com/carp-dk/carp-health-flutter/tree/main/example) calls every API of the plugin that is not deprecated, on Android and iOS.
+
+## Next steps
+
+<Cards>
+<Card title="Installation" href="/docs/flutter-plugins/health/installation" icon="Download">
+
+Add the plugin to your Flutter project.
+
+</Card>
+<Card title="Quickstart" href="/docs/flutter-plugins/health/quickstart" icon="Bolt">
+
+Configure the plugin, request permissions, and read, write and delete data.
+
+</Card>
+<Card title="Permissions" href="/docs/flutter-plugins/health/permissions" icon="Lock">
+
+Request, check and revoke access to health data.
+
+</Card>
+<Card title="Upgrading from 13.x" href="/docs/flutter-plugins/health/upgrading" icon="RefreshCw">
+
+Update a 13.x app for the breaking changes in 14.0.0.
+
+</Card>
+</Cards>

@@ -10,11 +10,13 @@ import { createGenerator, remarkAutoTypeTable } from 'fumadocs-typescript';
 import { readdirSync } from 'node:fs';
 import { codeThemes } from './src/lib/code-theme.ts';
 import { backendApiDocumentUrl, backendApiPagePaths, fetchBackendApiDocument, type BackendApiDocument } from './src/lib/backend-api.ts';
+import { versionSlugs } from './src/lib/versions.ts';
 
 const typeGenerator = createGenerator();
+// Every MDX page at its URL; the latest version of a versioned section has the section's URLs.
 const docsPages = readdirSync('content/docs', { recursive: true })
   .filter((path): path is string => typeof path === 'string' && /\.mdx?$/.test(path))
-  .map(path => ({ path: `/docs/${path.replace(/(^|\/)index\.mdx?$/, '').replace(/\.mdx?$/, '')}`.replace(/\/$/, '') }));
+  .map(path => ({ path: ['/docs', ...versionSlugs(path.replace(/(^|\/)index\.mdx?$/, '').replace(/\.mdx?$/, '').split('/').filter(Boolean))].join('/') }));
 // Unified merges repeated plugin registrations, so give the PascalCase alias
 // its own plugin identity to keep both MDX spellings available.
 function remarkNamedAutoTypeTable() {
@@ -88,6 +90,12 @@ export default defineConfig({
       routeRules: {
         // The site opens on the docs: redirect the root permanently, before any static file.
         '/': { redirect: { to: '/docs', status: 308 } },
+        // Pages that the latest version of a versioned section dropped (see src/lib/versions.ts).
+        '/docs/flutter-plugins/health/reading/aggregate': { redirect: { to: '/docs/flutter-plugins/health/upgrading#replace-aggregate-reads', status: 308 } },
+        '/docs/flutter-plugins/health/reading/aggregate.md': { redirect: { to: '/docs/flutter-plugins/health/upgrading.md', status: 308 } },
+        // The documentation link that pub.dev shows for health 13.3.2, from the previous docs site.
+        '/packages/flutter-health-plugin': { redirect: { to: '/docs/flutter-plugins/health/v13', status: 308 } },
+        '/packages/flutter-health-plugin/**': { redirect: { to: '/docs/flutter-plugins/health/v13', status: 308 } },
         // Fingerprinted build assets never change, so browsers and proxies can keep them for a year.
         '/assets/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       },

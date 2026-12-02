@@ -2,8 +2,12 @@
 
 import { createContext, use } from 'react';
 import type * as PageTree from 'fumadocs-core/page-tree';
+import type { OlderVersion } from './sidebar-tabs';
 
 export const TreeContext = createContext<PageTree.Root | null>(null);
+
+/** Set while the reader is in an older version of a versioned section. */
+export const OlderVersionContext = createContext<OlderVersion | undefined>(undefined);
 
 export function useDocsTree() {
   const tree = use(TreeContext);

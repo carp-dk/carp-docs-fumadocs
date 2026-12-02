@@ -1,0 +1,305 @@
+---
+title: Step totals
+description: Get the total step count for a time period using getTotalStepsInInterval.
+---
+
+`getTotalStepsInInterval` returns a single total step count for a time period. It is optimized for step counting and is the fastest way to read step totals.
+
+## Signature
+
+```dart
+Future<int> getTotalStepsInInterval(
+  DateTime startTime,
+  DateTime endTime, {
+  bool includeManualEntry = true,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `startTime` | `DateTime` | Yes | — | Start of the time range |
+| `endTime` | `DateTime` | Yes | — | End of the time range |
+| `includeManualEntry` | `bool` | No | `true` | Whether steps that the user entered by hand count; see [Exclude manual entries](#exclude-manual-entries) |
+
+`startTime` and `endTime` are positional, and `includeManualEntry` is named.
+
+## Return value
+
+The method returns the total number of steps in the time range, and `0` when there are none. It never returns `null`: errors throw an exception. See [Error handling](#error-handling).
+
+## Read today's and yesterday's steps
+
+```dart
+final now = DateTime.now();
+final midnight = DateTime(now.year, now.month, now.day);
+
+// Get today's steps
+final todaySteps = await health.getTotalStepsInInterval(midnight, now);
+print('Steps today: $todaySteps');
+
+// Get yesterday's steps
+final yesterday = DateTime(now.year, now.month, now.day - 1);
+final yesterdaySteps = await health.getTotalStepsInInterval(yesterday, midnight);
+print('Steps yesterday: $yesterdaySteps');
+```
+
+`DateTime(now.year, now.month, now.day - 1)` is midnight yesterday, also on the first day of a month and across a daylight saving change.
+
+## Time ranges
+
+### Today
+
+```dart
+final now = DateTime.now();
+final startOfDay = DateTime(now.year, now.month, now.day);
+final todaySteps = await health.getTotalStepsInInterval(startOfDay, now);
+```
+
+### This week
+
+```dart
+final now = DateTime.now();
+final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
+final weekStart = DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+final weekSteps = await health.getTotalStepsInInterval(weekStart, now);
+```
+
+### This month
+
+```dart
+final now = DateTime.now();
+final monthStart = DateTime(now.year, now.month, 1);
+final monthSteps = await health.getTotalStepsInInterval(monthStart, now);
+```
+
+### Custom range
+
+```dart
+final start = DateTime(2024, 1, 1);
+final end = DateTime(2024, 2, 1);
+final januarySteps = await health.getTotalStepsInInterval(start, end);
+print('January total: $januarySteps steps');
+```
+
+The range ends at the start of February 1, so that all of January 31 counts. On Android, Health Connect returns steps from more than 30 days before the app's first permission grant only with the `READ_HEALTH_DATA_HISTORY` permission. For the history permission, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+## Exclude manual entries
+
+With `includeManualEntry: false`, the total leaves out the steps that the user entered by hand:
+
+```dart
+final steps = await health.getTotalStepsInInterval(
+  start,
+  end,
+  includeManualEntry: false,
+);
+```
+
+How the platforms find manual entries:
+
+- On Android, Health Connect's step aggregate cannot filter by recording method. The plugin instead adds up the step records of every app that start in the range and are not marked as manual entries.
+- On iOS, the total leaves out the samples that HealthKit marks as user entered, such as steps added in the Apple Health app.
+
+The Android total therefore differs from the default. It includes apps outside the [priority list](/docs/flutter-plugins/health/reading/interval#app-priority-list-android) and counts the overlapping data of several apps twice.
+
+The Android total also does not split records that cross the bounds of the range. It costs one Health Connect call per 5,000 step records.
+
+Steps count as manual entries only when the app that wrote them marked them so. Steps that the user entered in an app that does not mark them still count.
+
+## Examples
+
+### Track a step goal
+
+```dart
+class StepGoal {
+  final int dailyGoal;
+  
+  StepGoal({this.dailyGoal = 10000});
+  
+  Future<Map<String, dynamic>> getProgress() async {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    
+    final currentSteps = await health.getTotalStepsInInterval(startOfDay, now);
+    final percentage = (currentSteps / dailyGoal * 100).clamp(0, 100);
+    final remaining = (dailyGoal - currentSteps).clamp(0, dailyGoal);
+    
+    return {
+      'current': currentSteps,
+      'goal': dailyGoal,
+      'percentage': percentage,
+      'remaining': remaining,
+      'achieved': currentSteps >= dailyGoal,
+    };
+  }
+}
+
+// Usage
+final goal = StepGoal(dailyGoal: 10000);
+final progress = await goal.getProgress();
+print('${progress['current']} / ${progress['goal']} steps');
+print('${progress['percentage'].toStringAsFixed(1)}% complete');
+```
+
+### Summarize a week
+
+```dart
+Future<List<Map<String, dynamic>>> getWeeklySteps() async {
+  final now = DateTime.now();
+  final weeklySteps = <Map<String, dynamic>>[];
+  
+  for (int i = 6; i >= 0; i--) {
+    final day = now.subtract(Duration(days: i));
+    final dayStart = DateTime(day.year, day.month, day.day);
+    final dayEnd = dayStart.add(Duration(days: 1));
+    
+    final steps = await health.getTotalStepsInInterval(dayStart, dayEnd);
+    
+    weeklySteps.add({
+      'date': dayStart,
+      'dayName': _getDayName(dayStart.weekday),
+      'steps': steps,
+    });
+  }
+  
+  return weeklySteps;
+}
+
+String _getDayName(int weekday) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return days[weekday - 1];
+}
+
+// Usage
+final weekData = await getWeeklySteps();
+for (var day in weekData) {
+  print('${day['dayName']}: ${day['steps']} steps');
+}
+```
+
+The loop makes one call per day. For a longer series of days, one `getHealthIntervalDataFromTypes` call with `interval: 86400` returns the daily sums in one Health Connect call.
+
+Days without steps have no data point there. See [Interval data](/docs/flutter-plugins/health/reading/interval).
+
+### Track a streak
+
+```dart
+class StepStreak {
+  final int dailyGoal;
+  
+  StepStreak({this.dailyGoal = 10000});
+  
+  Future<int> getCurrentStreak() async {
+    int streak = 0;
+    final now = DateTime.now();
+    
+    for (int i = 0; i < 365; i++) {
+      final day = now.subtract(Duration(days: i));
+      final dayStart = DateTime(day.year, day.month, day.day);
+      final dayEnd = dayStart.add(Duration(days: 1));
+      
+      final steps = await health.getTotalStepsInInterval(dayStart, dayEnd);
+      
+      if (steps >= dailyGoal) {
+        streak++;
+      } else {
+        break;
+      }
+    }
+    
+    return streak;
+  }
+}
+
+// Usage
+final streakTracker = StepStreak(dailyGoal: 10000);
+final streak = await streakTracker.getCurrentStreak();
+print('Current streak: $streak days');
+```
+
+The loop makes up to 365 calls. On Android, each one counts against the Health Connect API quota, so a long streak may use the quota up and throw `rateLimitExceeded`. For the quotas, see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Performance
+
+`getTotalStepsInInterval` uses an optimized step-total query. Summing the individual points from `getHealthDataFromTypes` is less efficient:
+
+```dart
+// ✅ Efficient - uses optimized step total query
+final steps = await health.getTotalStepsInInterval(start, end);
+
+// ❌ Less efficient - queries all data points then sums
+final dataPoints = await health.getHealthDataFromTypes(
+  types: [HealthDataType.STEPS],
+  startTime: start,
+  endTime: end,
+);
+final manualTotal = dataPoints
+    .map((e) => (e.value as NumericHealthValue).numericValue)
+    .fold(0.0, (a, b) => a + b);
+```
+
+The sum of the data points may also be larger than the total. It counts the steps that several apps or devices recorded for the same time more than once.
+
+## Error handling
+
+`getTotalStepsInInterval` returns `0` when there are no steps and throws on errors:
+
+| Exception | When |
+| --- | --- |
+| `HealthPlatformException` | Health Connect or HealthKit reports an error. For example, Health Connect reports `permissionDenied` without the steps READ permission and `rateLimitExceeded` when the API quota is used up. |
+| `UnsupportedError` | Health Connect is not available on the device (Android only). |
+
+`HealthPlatformException` is also a `PlatformException`, so catch it before any `on PlatformException` clause:
+
+```dart
+try {
+  final steps = await health.getTotalStepsInInterval(start, end);
+  print('Total steps: $steps');
+} on HealthPlatformException catch (e) {
+  if (e.isRetryable) {
+    // For example rateLimitExceeded: try again later
+  } else if (e.errorCode == HealthErrorCode.permissionDenied) {
+    // Ask the user for the steps READ permission
+  }
+} on UnsupportedError {
+  // Health Connect is not available on this device
+}
+```
+
+For every error code and what it means, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- By default, returns the step aggregate of Health Connect, which counts only the apps in the user's priority list; see [App priority list (Android)](/docs/flutter-plugins/health/reading/interval#app-priority-list-android).
+- With `includeManualEntry: false`, adds up the step records of every app instead; see [Exclude manual entries](#exclude-manual-entries).
+- Needs the steps READ permission, also for the app's own steps, and `READ_HEALTH_DATA_IN_BACKGROUND` in the background. Without them, it throws `permissionDenied`.
+- Throws `UnsupportedError` when Health Connect is not available.
+
+</Tab>
+<Tab value="iOS">
+
+- Aggregates all step samples from HealthKit.
+- Includes steps from iPhone, Apple Watch and connected apps.
+- Deduplicates overlapping data automatically.
+- Without read access, counts only the steps that the app saved itself, as HealthKit does not report a denied read.
+
+</Tab>
+</Tabs>
+
+## Compare with other read methods
+
+| Method | Use case | Return type |
+| --- | --- | --- |
+| `getTotalStepsInInterval` | Quick total for a period | `int` |
+| `getHealthDataFromTypes` | Individual step samples | `List<HealthDataPoint>` |
+| `getHealthIntervalDataFromTypes` | Steps per interval, without empty intervals | `List<HealthDataPoint>` |
+
+## Related
+
+- [Data points](/docs/flutter-plugins/health/reading/basic): read individual step samples
+- [Interval data](/docs/flutter-plugins/health/reading/interval): steps grouped by hour or day
+- [Data types](/docs/flutter-plugins/health/data-types): the `STEPS` data type
+- [Error handling](/docs/flutter-plugins/health/error-handling): exceptions and error codes

@@ -1,0 +1,163 @@
+---
+title: Installation
+description: Add the health plugin to a Flutter app, configure it, and request permissions.
+icon: Download
+---
+
+Setting up the `health` plugin takes five steps:
+
+<Steps>
+<Step title="Add the dependency">
+
+<Tabs items={['pub.dev', 'Local path']}>
+<Tab value="pub.dev">
+
+```bash
+flutter pub add health
+```
+
+</Tab>
+<Tab value="Local path">
+
+```yaml title="pubspec.yaml"
+# pubspec.yaml
+dependencies:
+  health:
+    path: ../carp-health-flutter  # or use your published package source
+```
+
+To use the published package instead, write `health: ^14.0.0` in place of the `path` entry.
+
+</Tab>
+</Tabs>
+
+The plugin requires Dart 3.12 or later and Flutter 3.44 or later. With an older SDK, `flutter pub add health` adds an older version of the plugin instead.
+
+</Step>
+<Step title="Configure the Android build">
+
+The plugin uses `androidx.health.connect:connect-client` 1.2.0-alpha06, which requires `compileSdk` 37 or later and the Android Gradle plugin (AGP) 9.1.0 or later. With a lower API level or AGP version, the build fails in the Android Archive (AAR) metadata check of `connect-client`. Set the AGP version in `android/settings.gradle.kts`:
+
+```kotlin title="android/settings.gradle.kts"
+plugins {
+    id("com.android.application") version "9.1.0" apply false
+    // ...
+}
+```
+
+Flutter's `flutter.compileSdkVersion` is 36, so set `compileSdk` to 37 in the app, and `minSdk` to 26 or later:
+
+```kotlin title="android/app/build.gradle.kts"
+android {
+    compileSdk = 37
+    // ...
+
+    defaultConfig {
+        minSdk = 26
+        // ...
+    }
+}
+```
+
+AGP 9.1.0 requires Gradle 9.3.1 or later with every Flutter version. Apps created with Flutter 3.47 already use AGP 9.1.0 and Gradle 9.3.1; apps created with Flutter 3.44 use AGP 9.0.1 and Gradle 9.1.0, so raise both:
+
+```text title="android/gradle/wrapper/gradle-wrapper.properties"
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-all.zip
+```
+
+The plugin does not apply the Kotlin Gradle plugin. The Kotlin Gradle plugin that Flutter applies compiles its Kotlin code when the app sets `android.builtInKotlin=false`, as Flutter's app templates do. With `android.builtInKotlin=true`, AGP's built-in Kotlin compiles it, which needs Flutter 3.47 or later: Flutter 3.44 applies the Kotlin Gradle plugin to every plugin, and AGP then fails the build. Flutter 3.47 also fails the build with Kotlin older than 2.2.20, and Flutter 3.44 warns.
+
+</Step>
+<Step title="Initialize the plugin">
+
+Call `configure()` once, before you use any other method:
+
+```dart
+import 'package:health/health.dart';
+
+final health = Health();
+
+Future<void> bootstrap() async {
+  // Must be called once before using any methods
+  await health.configure();
+}
+```
+
+`configure()` looks up the ID that read data points carry as `sourceDeviceId`: `Build.ID` on Android and `identifierForVendor` on iOS. `Build.ID` identifies the Android build, not the device.
+
+`Health()` also takes `isolateMode`, `pageSize` and, for testing, a custom `DeviceInfoPlugin`. See [Data pages](/docs/flutter-plugins/health/reading/pages) for `isolateMode` and `pageSize`.
+
+</Step>
+<Step title="Request permissions when needed">
+
+Check which permissions are granted and request the missing ones:
+
+```dart
+final types = [
+  HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+  HealthDataType.WEIGHT,
+];
+
+final permissions = types.map((t) => HealthDataAccess.READ_WRITE).toList();
+
+final hasPerms = await health.hasPermissions(types, permissions: permissions);
+if (hasPerms != true) {
+  final ok = await health.requestAuthorization(types, permissions: permissions);
+  if (!ok) {
+    // Show guidance to user
+  }
+}
+```
+
+`requestAuthorization()` throws an `ArgumentError` when `permissions` does not have one entry per type. It also throws one for WRITE access to a type that HealthKit lets apps only read, such as `ELECTROCARDIOGRAM`.
+
+On Android, `true` means that at least one requested permission is granted; on iOS, it means only that HealthKit handled the request. On iOS, `hasPermissions()` also returns `null` for READ and READ_WRITE access, and `getRequestStatusForAuthorization()` tells whether a request would show the authorization sheet.
+
+See [Permissions](/docs/flutter-plugins/health/permissions) for the full permission model.
+
+</Step>
+<Step title="Configure each platform">
+
+- **Android:** declare the Health Connect permissions and intent filters in `AndroidManifest.xml`, and make `MainActivity` extend `FlutterFragmentActivity`: without it, permission requests return `false`. Optionally, enable history and background access, and request location to record workout routes. On Android 13 and lower, handle the Health Connect install flow.
+- **iOS:** set the deployment target to iOS 15.0 or later, enable the HealthKit capability and add `NSHealthShareUsageDescription` and `NSHealthUpdateUsageDescription` to `Info.plist`. The plugin works with Swift Package Manager and with CocoaPods, without extra setup.
+
+For each platform's setup, see [Android](/docs/flutter-plugins/health/platform-setup/android) and [iOS](/docs/flutter-plugins/health/platform-setup/ios).
+
+</Step>
+</Steps>
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="Android build fails in the AAR metadata check">
+
+Set `compileSdk = 37` in `android/app/build.gradle.kts` and AGP 9.1.0 or later in `android/settings.gradle.kts`, as in step 2. `connect-client` 1.2.0-alpha06 requires both. AGP 9.1.0 in turn requires Gradle 9.3.1 or later.
+
+</Accordion>
+<Accordion title="Permission request returns false at once (Android)">
+
+Make `MainActivity` extend `FlutterFragmentActivity` instead of `FlutterActivity`. Without it, the plugin cannot show the Health Connect permission dialog: `requestAuthorization()` returns `false`, and the plugin logs an error that names the activity.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+<Card title="Android" href="/docs/flutter-plugins/health/platform-setup/android" icon="Android">
+
+Configure the build, the manifest and MainActivity for Health Connect.
+
+</Card>
+<Card title="iOS" href="/docs/flutter-plugins/health/platform-setup/ios" icon="Iphone">
+
+Enable HealthKit and add the `Info.plist` usage descriptions.
+
+</Card>
+<Card title="Quickstart" href="/docs/flutter-plugins/health/quickstart" icon="Bolt">
+
+Configure the plugin, request permissions, and read, write and delete data.
+
+</Card>
+</Cards>

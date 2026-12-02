@@ -1,0 +1,7 @@
+{
+  "title": "14.x",
+  "description": "The latest version",
+  "icon": "Rocket",
+  "root": "version",
+  "pages": ["index", "installation", "platform-setup", "quickstart", "---Concepts---", "permissions", "data-types", "health-connect", "error-handling", "---Guides---", "upgrading", "reading", "writing", "deleting", "---Advanced---", "limits", "changelog", "---Links---", "[pub.dev](https://pub.dev/packages/health)", "[API reference](https://pub.dev/documentation/health/latest/)", "[GitHub](https://github.com/carp-dk/carp-health-flutter)"]
+}

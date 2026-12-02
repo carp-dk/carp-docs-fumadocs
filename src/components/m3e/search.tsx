@@ -20,9 +20,15 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
   </Button>;
 }
 
-export function SearchDialog({ open, onOpenChange, pages: allPages, allowedUrls }: { open: boolean; onOpenChange: (open: boolean) => void; pages: SearchHit[]; allowedUrls?: string[] }) {
-  const pages = useMemo(() => allowedUrls ? allPages.filter(page => allowedUrls.includes(page.url.split('#')[0])) : allPages, [allPages, allowedUrls]);
-  const { search, onSearchChange, data, isLoading, error } = useFetchSearch();
+// `hiddenUrls` are pages left out of the results: the versions of versioned sections that the
+// reader is not reading. `tag` asks the search server for the reader's version view, so that
+// those pages do not take up the server's result limit either.
+export function SearchDialog({ open, onOpenChange, pages: allPages, hiddenUrls, tag }: { open: boolean; onOpenChange: (open: boolean) => void; pages: SearchHit[]; hiddenUrls?: string[]; tag?: string }) {
+  // The layout passes a new array on every render; key the set by its contents.
+  const hiddenKey = hiddenUrls?.join('\n') ?? '';
+  const hidden = useMemo(() => new Set(hiddenKey ? hiddenKey.split('\n') : []), [hiddenKey]);
+  const pages = useMemo(() => allPages.filter(page => !hidden.has(page.url.split('#')[0])), [allPages, hidden]);
+  const { search, onSearchChange, data, isLoading, error } = useFetchSearch({ tag });
   const input = useRef<HTMLInputElement>(null);
   const view = useRef<ComponentRef<typeof M3eSearchView>>(null);
   const requestedOpen = useRef(open);
@@ -30,7 +36,7 @@ export function SearchDialog({ open, onOpenChange, pages: allPages, allowedUrls 
   const [active, setActive] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>('all');
   const returnFocus = useRef<HTMLElement | null>(null);
-  const results = useMemo(() => getSearchHits(data?.items.flatMap(item => item.type === 'table' ? item.rows : [item]) ?? [], pages, data?.query ?? '').filter(hit => !allowedUrls || allowedUrls.includes(hit.url.split('#')[0])), [data, pages, allowedUrls]);
+  const results = useMemo(() => getSearchHits(data?.items.flatMap(item => item.type === 'table' ? item.rows : [item]) ?? [], pages, data?.query ?? '').filter(hit => !hidden.has(hit.url.split('#')[0])), [data, pages, hidden]);
   const hasQuery = search.trim().length > 0;
   const visibleResults = hasQuery ? results.filter(result => filter === 'all' || result.kind === filter) : pages.slice(0, 5);
   const showResults = !hasQuery || (!isLoading && !error && visibleResults.length > 0);
