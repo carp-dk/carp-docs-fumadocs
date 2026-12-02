@@ -19,7 +19,7 @@ flutter pub add cognition_package
 </Step>
 <Step title="Configure Android">
 
-`research_package` 3.x depends on the [`health`](/docs/flutter-plugins/health) plugin, which requires API level 26 or later. Raise `minSdk` in `android/app/build.gradle.kts`:
+`research_package` 3.x depends on the [`health`](/docs/flutter-plugins/health/v13) plugin, which requires API level 26 or later. Raise `minSdk` in `android/app/build.gradle.kts`:
 
 ```kotlin title="android/app/build.gradle.kts"
 android {
@@ -30,7 +30,7 @@ android {
 }
 ```
 
-Surveys and cognitive tests need no Android permissions. To ask for health data, for example in an informed consent flow, also set up Google Health Connect. See [Android](/docs/flutter-plugins/health/platform-setup/android) in the Health section.
+Surveys and cognitive tests need no Android permissions. To ask for health data, for example in an informed consent flow, also set up Google Health Connect. See [Android](/docs/flutter-plugins/health/v13/platform-setup/android) in the Health section.
 
 </Step>
 <Step title="Configure iOS">

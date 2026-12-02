@@ -1,0 +1,100 @@
+---
+title: iOS
+description: Set iOS 15.0 or later, enable HealthKit and add the Info.plist usage descriptions for the health plugin.
+---
+
+On iOS, the plugin uses Apple HealthKit, which is part of iOS. It requires iOS 15.0 or later.
+
+The plugin ships as a Swift package and as a CocoaPods pod. Apps with Swift Package Manager enabled get the Swift package, and other apps use CocoaPods. Neither needs extra setup.
+
+Setting up HealthKit takes three steps:
+
+<Steps>
+<Step title="Set the minimum iOS version">
+
+In Xcode, select **Runner → General** and set **Minimum Deployments** to 15.0 or later. If `ios/Podfile` sets a platform, set it to 15.0 or later too:
+
+```ruby title="ios/Podfile"
+platform :ios, '15.0'
+```
+
+</Step>
+<Step title="Enable the HealthKit capability">
+
+In your Xcode project, open **Targets → Runner → Signing & Capabilities** and add **HealthKit**.
+
+</Step>
+<Step title="Add usage descriptions to Info.plist">
+
+Add both keys, each with the user-facing rationale for your app:
+
+```xml title="ios/Runner/Info.plist"
+<!-- ios/Runner/Info.plist -->
+<key>NSHealthShareUsageDescription</key>
+<string>We will sync your data with the Apple Health app to give you better insights</string>
+<key>NSHealthUpdateUsageDescription</key>
+<string>We will sync your data with the Apple Health app to give you better insights</string>
+```
+
+</Step>
+</Steps>
+
+## Permissions
+
+HealthKit does not tell apps whether the user granted READ access. On iOS, `hasPermissions()` therefore returns `null` for READ access, and `true` from `requestAuthorization()` means only that HealthKit completed the request. A denied read returns only the samples that the app saved itself.
+
+To tell whether `requestAuthorization()` would show the authorization sheet, call `getRequestStatusForAuthorization()` with the same types and permissions. It returns `HealthAuthorizationRequestStatus.shouldRequest` or `unnecessary`, throws a `PlatformException` when HealthKit cannot determine the status, and returns `null` on Android.
+
+On iOS 27, the user can share only a limited window of recent history. Older samples then appear in no read.
+
+HealthKit lets apps read these types but not write them, and it crashes an app that requests WRITE access to one of them:
+
+- `ELECTROCARDIOGRAM`
+- `HIGH_HEART_RATE_EVENT`, `LOW_HEART_RATE_EVENT` and `IRREGULAR_HEART_RATE_EVENT`
+- `WALKING_HEART_RATE`
+- `ATRIAL_FIBRILLATION_BURDEN`
+- `APPLE_STAND_HOUR`, `APPLE_MOVE_TIME` and `APPLE_STAND_TIME`
+- `EXERCISE_TIME`
+- `SLEEP_WRIST_TEMPERATURE`
+- `WALKING_ASYMMETRY_PERCENTAGE` and `APPLE_WALKING_STEADINESS`
+- `APPLE_SLEEPING_BREATHING_DISTURBANCES`
+
+`requestAuthorization()` and `getRequestStatusForAuthorization()` therefore throw an `ArgumentError` for WRITE or READ_WRITE access to these types. On iOS, `writeHealthData()` and `writeHealthDataUUID()` throw an `ArgumentError` for them too.
+
+Two more groups of types cannot be written:
+
+- `GENDER`, `BIRTH_DATE` and `BLOOD_TYPE` are HealthKit characteristics, which apps can also only read. WRITE access to one of them makes `requestAuthorization()` throw a `PlatformException` with the code `REQUEST_AUTH_ERROR`, and READ_WRITE access requests READ only.
+- `POWER` and `CYCLING_CADENCE` are read-only on both platforms: `writeHealthData()` throws an `ArgumentError` for them.
+
+When you write data on iOS, `recordingMethod` must be `RecordingMethod.manual` or `RecordingMethod.automatic`. The write methods throw an `ArgumentError` for the other values.
+
+For the iOS permission model, see [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Data type availability
+
+Some data types need iOS 16, 17 or 18, such as `RUNNING_POWER` (iOS 16), `POWER` (iOS 17) and `ROWING_SPEED` (iOS 18). On an earlier iOS version:
+
+- `requestAuthorization()` leaves such types out, and returns `false` without showing the sheet when none of the requested types exist;
+- reads and interval reads of such a type throw a `HealthPlatformException` with `HealthErrorCode.notSupported`;
+- writes of such a type return `false`.
+
+`TOTAL_CALORIES_BURNED` is not an iOS type: reads and writes of it throw a `HealthException` with `HealthErrorCode.notSupported`. Use `ACTIVE_ENERGY_BURNED` and `BASAL_ENERGY_BURNED` instead. For the types of each platform, see [Data types](/docs/flutter-plugins/health/data-types).
+
+## Reads on a locked device
+
+HealthKit protects health data while the device is locked. A read on a locked device throws a `HealthPlatformException` with `HealthErrorCode.deviceLocked`. The error is retryable: read again once the user unlocks the device.
+
+For the other error codes, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## iOS-only write types
+
+| Type | Constraint |
+| --- | --- |
+| Audiogram | Can be written on iOS only, with `writeAudiogram()`. |
+| Insulin delivery | Can be written on iOS only, with `writeInsulinDelivery()`. Requires a valid reason: `InsulinDeliveryReason.BASAL` or `InsulinDeliveryReason.BOLUS`. |
+
+On Android, both methods throw an `UnsupportedError`. On iOS, `writeHealthData()` and `writeHealthDataUUID()` throw an `ArgumentError` for `INSULIN_DELIVERY` and `MENSTRUATION_FLOW`. HealthKit needs the delivery reason and the start-of-cycle flag, which only `writeInsulinDelivery()` and `writeMenstruationFlow()` take.
+
+`writeWorkoutData()` also saves `WorkoutMetadata` and `totalSwimmingStrokeCount` on iOS only; Android ignores them.
+
+See [Writing data](/docs/flutter-plugins/health/writing) for examples.

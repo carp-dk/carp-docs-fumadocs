@@ -1,0 +1,456 @@
+---
+title: Quickstart
+description: Configure the health plugin, request permissions, and read, write and delete health data.
+icon: Bolt
+---
+
+At the end, your app shows the user's step count for today and can read, write and delete health data.
+
+## Prerequisites
+
+- Flutter 3.44 or later and Dart 3.12 or later, as listed in [Requirements](/docs/flutter-plugins/health#requirements).
+- The plugin added to your app, as described in [Installation](/docs/flutter-plugins/health/installation).
+- The platform setup for [Android](/docs/flutter-plugins/health/platform-setup/android) and [iOS](/docs/flutter-plugins/health/platform-setup/ios) completed.
+
+## Create a Health instance
+
+Import the package, create a `Health` instance and call `configure()`. Call `configure()` once when your app starts: it looks up the device ID that read data points carry as `sourceDeviceId`.
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:health/health.dart';
+
+final health = Health();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await health.configure();
+  // ... runApp() and the rest of your app
+}
+```
+
+In a `StatefulWidget`, configure the instance from `initState()`:
+
+```dart
+class HealthPage extends StatefulWidget {
+  @override
+  _HealthPageState createState() => _HealthPageState();
+}
+
+class _HealthPageState extends State<HealthPage> {
+  final health = Health();
+  
+  @override
+  void initState() {
+    super.initState();
+    _configureHealth();
+  }
+  
+  Future<void> _configureHealth() async {
+    await health.configure();
+  }
+
+  // ... build() and the rest of the widget
+}
+```
+
+## Request permissions
+
+Request read access to the data types you need:
+
+```dart
+final types = [
+  HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+];
+
+final requested = await health.requestAuthorization(types);
+
+if (requested) {
+  print('Request completed');
+} else {
+  print('Request failed or nothing was granted');
+}
+```
+
+`true` does not mean that every permission was granted. On Android, it means that at least one requested permission is granted when the Health Connect dialog closes. To find the missing ones, call `hasPermissions()` with one type at a time.
+
+On iOS, `true` means only that HealthKit handled the request, because HealthKit does not tell apps whether the user granted READ access.
+
+To request a specific access level for each type, pass a `permissions` list with one entry per type:
+
+```dart
+final types = [
+  HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+  HealthDataType.WORKOUT,
+  HealthDataType.WEIGHT,
+];
+
+final permissions = [
+  HealthDataAccess.READ,        // Steps: read only
+  HealthDataAccess.READ,        // Heart rate: read only
+  HealthDataAccess.READ_WRITE,  // Workout: read and write
+  HealthDataAccess.READ_WRITE,  // Weight: read and write
+];
+
+final granted = await health.requestAuthorization(
+  types, 
+  permissions: permissions,
+);
+```
+
+<Callout type="info" title="Android runtime permissions">
+
+On Android, health data needs only the Health Connect permissions, not activity recognition. To record workout routes, the app also needs the location permission, which it requests itself, for example with the [`permission_handler`](https://pub.dev/packages/permission_handler) package. See [Permissions](/docs/flutter-plugins/health/permissions#android-runtime-permissions).
+
+</Callout>
+
+### Check Health Connect on Android
+
+On Android, check Health Connect before you call other methods:
+
+```dart
+if (!await health.isHealthConnectAvailable()) {
+  final status = await health.getHealthConnectSdkStatus();
+  if (status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+    // Android 13 and lower: install or update the Health Connect app
+    await health.installHealthConnect();
+  } else {
+    // Health Connect cannot be used on this device: hide the integration
+  }
+}
+```
+
+From Android 14, Health Connect is part of Android, and `installHealthConnect()` does nothing; on Android 9 to 13, it is an app from Google Play. The status `sdkUnavailable` means that Health Connect cannot be used, for example in a work profile on Android 14 and later, and most other methods then throw an `UnsupportedError`. See [Health Connect](/docs/flutter-plugins/health/health-connect) for the full API.
+
+## Read health data
+
+Read the step count from the last 24 hours:
+
+```dart
+final now = DateTime.now();
+final yesterday = now.subtract(const Duration(hours: 24));
+
+final healthData = await health.getHealthDataFromTypes(
+  types: [HealthDataType.STEPS],
+  startTime: yesterday,
+  endTime: now,
+);
+
+for (var point in healthData) {
+  print('Steps: ${point.value}');
+}
+```
+
+Read several data types, exclude manual entries, and process the results by type:
+
+```dart
+final now = DateTime.now();
+final yesterday = now.subtract(const Duration(hours: 24));
+
+final healthData = await health.getHealthDataFromTypes(
+  types: [
+    HealthDataType.STEPS,
+    HealthDataType.HEART_RATE,
+    HealthDataType.ACTIVE_ENERGY_BURNED,
+  ],
+  startTime: yesterday,
+  endTime: now,
+  recordingMethodsToFilter: [RecordingMethod.manual],  // exclude manual entries
+);
+
+// Group by type
+final stepData = healthData
+    .where((p) => p.type == HealthDataType.STEPS)
+    .toList();
+
+final heartRateData = healthData
+    .where((p) => p.type == HealthDataType.HEART_RATE)
+    .toList();
+
+// Calculate total steps
+final totalSteps = stepData
+    .map((p) => (p.value as NumericHealthValue).numericValue)
+    .fold(0.0, (sum, value) => sum + value);
+
+print('Total steps: $totalSteps');
+print('Heart rate readings: ${heartRateData.length}');
+```
+
+A sum of step data points may count the same steps twice when several sources record them, such as a phone and a watch. For a step total, use `getTotalStepsInInterval()`, as the next section shows.
+
+To read only the newest data points of each type, pass a `limit`. For example, the latest weight of the last year:
+
+```dart
+List<HealthDataPoint> latest = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WEIGHT],
+  startTime: now.subtract(const Duration(days: 365)),
+  endTime: now,
+  limit: 1,
+);
+```
+
+Reads throw a `HealthPlatformException` when Health Connect or HealthKit reports an error, for example while the iPhone is locked. See [Error handling](/docs/flutter-plugins/health/error-handling).
+
+Without READ permission, a read is not an error: it returns only the data your app wrote. On iOS, a read of a type that the app never requested throws a `HealthPlatformException` with `permissionDenied`, so request every type that you read.
+
+To read long time ranges page by page, see [Data pages](/docs/flutter-plugins/health/reading/pages).
+
+### Get today's step count
+
+For step totals, use the optimized `getTotalStepsInInterval()` method:
+
+```dart
+final now = DateTime.now();
+final midnight = DateTime(now.year, now.month, now.day);
+
+final steps = await health.getTotalStepsInInterval(midnight, now);
+
+print('Steps today: $steps');
+```
+
+`getTotalStepsInInterval()` returns 0 when there are no steps. On Android, it throws a `HealthPlatformException` with `HealthErrorCode.permissionDenied` without READ permission for `STEPS`, even with WRITE permission. On iOS, HealthKit then counts only the steps your app saved.
+
+## Write health data
+
+Writing requires WRITE permission for the data type. Save a single measurement, such as weight:
+
+```dart
+final now = DateTime.now();
+
+final success = await health.writeHealthData(
+  value: 70.5,  // 70.5 kg
+  type: HealthDataType.WEIGHT,
+  startTime: now,
+);
+
+if (success) {
+  print('✓ Weight saved!');
+} else {
+  print('✗ Failed to save weight');
+}
+```
+
+For a type with a duration, such as `STEPS`, also pass an `endTime` after `startTime`. On Android, an equal or missing `endTime` throws a `PlatformException` with code `INVALID_ARGUMENT`.
+
+Save a workout session with summary metrics:
+
+```dart
+final workoutEnd = DateTime.now();
+final workoutStart = workoutEnd.subtract(Duration(minutes: 30));
+
+final success = await health.writeWorkoutData(
+  activityType: HealthWorkoutActivityType.RUNNING,
+  start: workoutStart,
+  end: workoutEnd,
+  totalDistance: 5000,          // 5 km in meters
+  totalEnergyBurned: 350,       // 350 kcal
+);
+
+if (success) {
+  print('✓ Workout saved!');
+}
+```
+
+On Android, each total is a record of its own: `totalDistance` needs WRITE permission for `DISTANCE_DELTA`, and `totalEnergyBurned` for `TOTAL_CALORIES_BURNED`. Without that permission, `writeWorkoutData()` returns `false`.
+
+Other write methods:
+
+| Method | Use for |
+| --- | --- |
+| `writeBloodPressure()` | Systolic and diastolic readings |
+| `writeBloodOxygen()` | SpO2 measurements |
+| `writeMeal()` | Nutrition tracking |
+| `writeMenstruationFlow()` | Cycle tracking |
+| `writeSleepSession()` | A night of sleep with its stages |
+| `writeMindfulnessSession()` | Meditation and other mindfulness sessions |
+| `writeSexualActivity()` | Sexual activity and the protection used |
+
+`writeHealthData()` throws an `ArgumentError` for a type that has a write method of its own, such as `WORKOUT`. See [Writing data](/docs/flutter-plugins/health/writing) for all write methods.
+
+## Delete health data
+
+Delete data that your app previously wrote:
+
+```dart
+final now = DateTime.now();
+final yesterday = now.subtract(Duration(hours: 24));
+
+final success = await health.delete(
+  type: HealthDataType.WEIGHT,
+  startTime: yesterday,
+  endTime: now,
+);
+
+if (success) {
+  print('✓ Data deleted');
+}
+```
+
+<Callout type="warning">
+
+Deletion is permanent and cannot be undone. Always confirm with the user before you delete health data.
+
+</Callout>
+
+See [Deleting data](/docs/flutter-plugins/health/deleting) for details.
+
+## Complete example
+
+A widget that configures the plugin, requests permission and shows today's step count:
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:health/health.dart';
+
+class SimpleHealthExample extends StatefulWidget {
+  @override
+  _SimpleHealthExampleState createState() => _SimpleHealthExampleState();
+}
+
+class _SimpleHealthExampleState extends State<SimpleHealthExample> {
+  final health = Health();
+  int? steps;
+
+  @override
+  void initState() {
+    super.initState();
+    _initHealth();
+  }
+
+  Future<void> _initHealth() async {
+    // 1. Configure
+    await health.configure();
+    
+    // 2. Request permissions
+    final types = [HealthDataType.STEPS];
+    final requested = await health.requestAuthorization(types);
+    
+    if (requested) {
+      _fetchSteps();
+    }
+  }
+
+  Future<void> _fetchSteps() async {
+    // 3. Read today's steps
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day);
+
+    try {
+      final stepCount = await health.getTotalStepsInInterval(midnight, now);
+      if (!mounted) return;
+      setState(() {
+        steps = stepCount;
+      });
+    } on HealthPlatformException catch (e) {
+      debugPrint('Could not read steps: ${e.errorCode}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Health Example')),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Steps Today',
+              style: TextStyle(fontSize: 24),
+            ),
+            SizedBox(height: 16),
+            Text(
+              '${steps ?? '...'}',
+              style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: _fetchSteps,
+              child: Text('Refresh'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+```
+
+1. `configure()` looks up the device ID once, when the widget starts.
+2. `requestAuthorization()` asks for READ access to `STEPS`. With one type, `true` on Android means that the user granted it.
+3. `getTotalStepsInInterval()` returns the steps since midnight, 0 if there are none, and **Refresh** reads them again. A `HealthPlatformException`, for example with `rateLimitExceeded` on Android, leaves the count as it was.
+
+To check Health Connect first on Android, see [Check Health Connect on Android](#check-health-connect-on-android). The [example app](https://github.com/carp-dk/carp-health-flutter/tree/main/example) calls every API of the plugin that is not deprecated, on Android and iOS.
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="Permission denied on iOS">
+
+On iOS, once the user denies a permission, only the user can change it, in the Settings app or the Health app. Guide the user to:
+
+1. Open the Settings app.
+2. Scroll to your app.
+3. Tap **Health**.
+4. Enable the data types you need.
+
+`getRequestStatusForAuthorization()` returns `unnecessary` once the user has answered the authorization sheet for the types, so the app can show this guidance instead of requesting again.
+
+</Accordion>
+<Accordion title="Permission request returns false at once (Android)">
+
+Make `MainActivity` extend `FlutterFragmentActivity` instead of `FlutterActivity`. Without it, the plugin cannot show the Health Connect permission dialog: `requestAuthorization()` returns `false`, and the plugin logs an error that names the activity.
+
+</Accordion>
+<Accordion title="Health Connect missing or outdated (Android)">
+
+On Android 13 and lower, open the store when the status asks for it:
+
+```dart
+final status = await health.getHealthConnectSdkStatus();
+if (status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+  await health.installHealthConnect();
+}
+```
+
+From Android 14, Health Connect is part of Android. The status `sdkUnavailable` means that Health Connect cannot be used on the device, for example in a work profile on Android 14 and later: hide the Health Connect features.
+
+</Accordion>
+<Accordion title="No data returned">
+
+Check that data exists for the time range and that the user granted READ permission. Without it, reads return only the data your app wrote, without an error. On Android, without the history permission, Health Connect also returns no data from more than 30 days before the user first granted access.
+
+</Accordion>
+<Accordion title="Read throws a HealthPlatformException">
+
+Check `errorCode`, and retry later when `isRetryable` is `true`. Retryable codes include `deviceLocked`, while the iPhone is locked, and `rateLimitExceeded`, when the app has used up its Health Connect quota. See [Error handling](/docs/flutter-plugins/health/error-handling) and [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+<Card title="Reading data" href="/docs/flutter-plugins/health/reading" icon="Download">
+
+Choose a read method, then filter, sort and process the results.
+
+</Card>
+<Card title="Writing data" href="/docs/flutter-plugins/health/writing" icon="Upload">
+
+Write health and fitness data with the method that matches each type.
+
+</Card>
+<Card title="Permissions" href="/docs/flutter-plugins/health/permissions" icon="Lock">
+
+Request, check and revoke access to health data.
+
+</Card>
+<Card title="Error handling" href="/docs/flutter-plugins/health/error-handling" icon="Error">
+
+How the plugin reports failures, and what each method does.
+
+</Card>
+</Cards>

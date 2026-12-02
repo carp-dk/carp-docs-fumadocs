@@ -1,0 +1,604 @@
+---
+title: Deleting data
+description: Remove the health data your app wrote by type and time range, by UUID, or by client record ID on Android.
+icon: Delete
+---
+
+`delete`, `deleteByUUID` and `deleteByClientRecordId` remove health data that your app wrote. Both platforms let an app delete only its own data: Health Connect deletes only the app's records, and HealthKit only the app's samples. Deleting requires WRITE permission for the type; see [Permissions](#permissions).
+
+| Method | Use case | Platform support |
+| --- | --- | --- |
+| `delete` | Delete by type and time range | iOS, Android |
+| `deleteByUUID` | Delete a specific data point by UUID | iOS, Android |
+| `deleteByClientRecordId` | Delete by client record ID | Android only |
+
+## Quick reference
+
+Delete by type and interval:
+
+```dart
+await health.delete(
+  type: HealthDataType.STEPS,
+  startTime: start,
+  endTime: end,
+);
+```
+
+Delete a specific record by UUID:
+
+```dart
+await health.deleteByUUID(
+  uuid: 'A91A2F10-3D7B-486A-B140-5ADCD3C9C6D0',
+  type: HealthDataType.WORKOUT, // needed on both platforms
+);
+```
+
+Delete by client record ID (Android only):
+
+```dart
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.ACTIVE_ENERGY_BURNED,
+  clientRecordId: 'my-id-1',
+);
+```
+
+## Delete by type and time range
+
+`delete` removes your app's data of a type in a time range:
+
+```dart
+Future<bool> delete({
+  required HealthDataType type,
+  required DateTime startTime,
+  DateTime? endTime,
+})
+```
+
+`delete` takes these parameters:
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `type` | `HealthDataType` | Yes | — | The data type to delete |
+| `startTime` | `DateTime` | Yes | — | The start of the range |
+| `endTime` | `DateTime?` | No | `startTime` | The end of the range. It must not be before `startTime`, and on Android it must be after it. |
+
+`delete` returns `true` when the platform deleted the data, and also when your app has no data of the type in the range. It returns `false` when the platform did not delete the data, for example without WRITE permission.
+
+On Android, `delete` removes your app's Health Connect records of the type in the range. Types that share a record type delete the whole record: `BLOOD_PRESSURE_SYSTOLIC` and `BLOOD_PRESSURE_DIASTOLIC` delete blood pressure readings, and every sleep type deletes whole sleep sessions. On iOS, `delete` removes your app's samples of the type that start in the range.
+
+`delete` returns `false` for a type that the platform does not have or cannot delete. Examples are `DISTANCE_WALKING_RUNNING` and `WORKOUT_ROUTE` on Android, where a route is part of its workout, and the characteristics `GENDER`, `BIRTH_DATE` and `BLOOD_TYPE` on iOS.
+
+### Delete recent data
+
+```dart
+// Delete today's steps
+final today = DateTime.now();
+final startOfDay = DateTime(today.year, today.month, today.day);
+
+await health.delete(
+  type: HealthDataType.STEPS,
+  startTime: startOfDay,
+  endTime: today,
+);
+
+// Delete weight measurements from last week
+await health.delete(
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now().subtract(Duration(days: 7)),
+  endTime: DateTime.now(),
+);
+```
+
+### Delete a specific day
+
+```dart
+Future<bool> deleteDay(HealthDataType type, DateTime date) async {
+  final startOfDay = DateTime(date.year, date.month, date.day);
+  final endOfDay = startOfDay.add(Duration(days: 1));
+
+  return await health.delete(
+    type: type,
+    startTime: startOfDay,
+    endTime: endOfDay,
+  );
+}
+
+// Usage
+await deleteDay(HealthDataType.HEART_RATE, DateTime.now());
+```
+
+### Delete all your data of a type
+
+```dart
+Future<bool> deleteAllData(HealthDataType type) async {
+  // Delete from a very old date to now
+  return await health.delete(
+    type: type,
+    startTime: DateTime(2000, 1, 1),
+    endTime: DateTime.now(),
+  );
+}
+
+// Usage
+await deleteAllData(HealthDataType.STEPS);
+```
+
+The data of other apps stays: `deleteAllData` removes only the data that your app wrote.
+
+### Delete sleep and headache data
+
+The sleep types are parts of Health Connect's sleep sessions on Android and values of HealthKit's sleep analysis samples on iOS. The headache types are the severities of HealthKit's headache samples. `delete` handles them differently on each platform:
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+`delete` with any sleep type removes your app's whole sleep sessions in the range, with all their stages. Health Connect has no headache types, so `delete` returns `false` for them.
+
+```dart
+await health.delete(
+  type: HealthDataType.SLEEP_SESSION,
+  startTime: start,
+  endTime: end,
+);
+```
+
+</Tab>
+<Tab value="iOS">
+
+`delete` with a sleep type or a headache severity removes only your app's samples of that type. `SLEEP_UNKNOWN` covers sleep values that Apple may add later, which no other sleep type covers.
+
+```dart
+// Deletes your app's deep sleep, not its other sleep samples
+await health.delete(
+  type: HealthDataType.SLEEP_DEEP,
+  startTime: start,
+  endTime: end,
+);
+```
+
+</Tab>
+</Tabs>
+
+Before 14.0.0, `delete` on iOS removed all your app's sleep or headache samples in the range, whichever of these types you passed. To delete a night written with `writeSleepSession`, see [Delete a night](/docs/flutter-plugins/health/writing/sleep#delete-a-night).
+
+## Delete by UUID
+
+`deleteByUUID` deletes one data point by its UUID, on both platforms:
+
+```dart
+Future<bool> deleteByUUID({
+  required String uuid,
+  HealthDataType? type,
+})
+```
+
+`deleteByUUID` takes these parameters:
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `uuid` | `String` | Yes | The UUID of the data point. It must not be empty. |
+| `type` | `HealthDataType?` | No | The data type of the data point. Pass it on both platforms: without it, iOS throws an `ArgumentError`, and on Android the call fails with a `PlatformException`. |
+
+`deleteByUUID` returns `true` when the platform deleted the data point. It returns `false` when no data point of the type has the UUID or another app wrote it. On iOS, it also returns `false` when `uuid` is not a valid UUID.
+
+Get the UUID from a data point that you read, or from `writeHealthDataUUID` or `writeWorkoutDataUUID` when you write the data. To read data points, see [Data points](/docs/flutter-plugins/health/reading/basic).
+
+With WRITE permission alone, `getHealthDataFromTypes` returns the data that your app wrote, so you need no READ permission to find your own data points. Interval data points from `getHealthIntervalDataFromTypes` have no UUID.
+
+On Android, the data points of one Health Connect record share the record's UUID. Examples are the samples of a heart rate series, the stages of a sleep session and the two values of a blood pressure reading. `deleteByUUID` then deletes the whole record.
+
+### Delete a data point
+
+```dart
+// First, read the data with its UUIDs
+final dataPoints = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WEIGHT],
+  startTime: DateTime.now().subtract(Duration(days: 7)),
+  endTime: DateTime.now(),
+);
+
+// Delete a specific point
+if (dataPoints.isNotEmpty) {
+  final point = dataPoints.first;
+  final success = await health.deleteByUUID(uuid: point.uuid, type: point.type);
+
+  if (success) {
+    print('Data point deleted');
+  }
+}
+```
+
+With READ permission, the read also returns the data points of other apps, and `deleteByUUID` returns `false` for them.
+
+### Delete specific readings
+
+```dart
+class DataPointManager {
+  final Health health;
+
+  DataPointManager(this.health);
+
+  Future<bool> deleteReading(HealthDataPoint point) async {
+    if (point.uuid.isEmpty) {
+      print('No UUID available');
+      return false;
+    }
+
+    return await health.deleteByUUID(uuid: point.uuid, type: point.type);
+  }
+
+  Future<int> deleteMultipleReadings(List<HealthDataPoint> points) async {
+    int deletedCount = 0;
+
+    for (var point in points) {
+      if (point.uuid.isNotEmpty) {
+        final success = await health.deleteByUUID(uuid: point.uuid, type: point.type);
+        if (success) deletedCount++;
+      }
+    }
+
+    return deletedCount;
+  }
+}
+
+// Usage
+final manager = DataPointManager(health);
+await manager.deleteReading(dataPoint);
+```
+
+## Delete by client record ID (Android)
+
+`deleteByClientRecordId` deletes a Health Connect record by the client record ID that your app gave it when it wrote the record:
+
+```dart
+Future<bool> deleteByClientRecordId({
+  required HealthDataType dataTypeKey,
+  required String clientRecordId,
+  String? recordId,
+})
+```
+
+`deleteByClientRecordId` takes these parameters:
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataTypeKey` | `HealthDataType` | Yes | The data type of the record |
+| `clientRecordId` | `String` | Yes | The client record ID that the record was written with |
+| `recordId` | `String?` | No | The UUID of a record of the same type to delete in the same call |
+
+`deleteByClientRecordId` returns `true` when Health Connect deleted the records, and `false` when it did not. iOS has no client record IDs: there, the call throws a `MissingPluginException`.
+
+### Delete a record
+
+```dart
+// Delete by custom record ID
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.WEIGHT,
+  clientRecordId: 'my-app-weight-2024-01-15',
+);
+```
+
+### Generate record IDs
+
+Give a record an ID when you write it, then delete it by the same ID later. The plugin stores a client record ID only together with a client record version, so pass both `clientRecordId` and `clientRecordVersion`. Without the version, the record has no client record ID, and `deleteByClientRecordId` cannot find it.
+
+```dart
+class RecordIdGenerator {
+  static String generate(HealthDataType type, DateTime timestamp) {
+    final dateStr = timestamp.toIso8601String();
+    return 'myapp_${type.name}_$dateStr';
+  }
+}
+
+// When writing data, use custom ID
+final clientRecordId = RecordIdGenerator.generate(HealthDataType.WEIGHT, time);
+
+await health.writeHealthData(
+  value: 70.5, // kg
+  type: HealthDataType.WEIGHT,
+  startTime: time,
+  clientRecordId: clientRecordId,
+  clientRecordVersion: 1,
+);
+
+// Later, delete by this ID
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.WEIGHT,
+  clientRecordId: clientRecordId,
+);
+```
+
+These write methods take `clientRecordId` and `clientRecordVersion`: `writeHealthData`, `writeHealthDataUUID`, `writeBloodPressure`, `writeMeal`, `writeActivityIntensity`, `writeSexualActivity`, `writeWorkoutData` and `writeWorkoutDataUUID`. For how a later write with the same ID replaces the record, see [Numeric data](/docs/flutter-plugins/health/writing/basic).
+
+## Patterns
+
+### Delete several types
+
+```dart
+class BulkDeleteManager {
+  final Health health;
+
+  BulkDeleteManager(this.health);
+
+  Future<Map<HealthDataType, bool>> deleteMultipleTypes({
+    required List<HealthDataType> types,
+    required DateTime startTime,
+    required DateTime endTime,
+  }) async {
+    final results = <HealthDataType, bool>{};
+
+    for (var type in types) {
+      final success = await health.delete(
+        type: type,
+        startTime: startTime,
+        endTime: endTime,
+      );
+      results[type] = success;
+    }
+
+    return results;
+  }
+
+  Future<void> clearAllActivityData(DateTime date) async {
+    final activityTypes = [
+      HealthDataType.STEPS,
+      // Distance has a different type on each platform
+      Platform.isAndroid
+          ? HealthDataType.DISTANCE_DELTA
+          : HealthDataType.DISTANCE_WALKING_RUNNING,
+      HealthDataType.ACTIVE_ENERGY_BURNED,
+      HealthDataType.FLIGHTS_CLIMBED,
+    ];
+
+    final startOfDay = DateTime(date.year, date.month, date.day);
+    final endOfDay = startOfDay.add(Duration(days: 1));
+
+    final results = await deleteMultipleTypes(
+      types: activityTypes,
+      startTime: startOfDay,
+      endTime: endOfDay,
+    );
+
+    results.forEach((type, success) {
+      print('${type.name}: ${success ? "✓" : "✗"}');
+    });
+  }
+}
+
+// Usage
+final manager = BulkDeleteManager(health);
+await manager.clearAllActivityData(DateTime.now());
+```
+
+### Delete outliers
+
+Read the data, then delete only the points that match a condition:
+
+```dart
+class SelectiveDeleter {
+  final Health health;
+
+  SelectiveDeleter(this.health);
+
+  // Delete outliers, for example unrealistic values
+  Future<int> deleteOutliers({
+    required HealthDataType type,
+    required DateTime startTime,
+    required DateTime endTime,
+    required bool Function(HealthDataPoint) isOutlier,
+  }) async {
+    // Read data
+    final dataPoints = await health.getHealthDataFromTypes(
+      types: [type],
+      startTime: startTime,
+      endTime: endTime,
+    );
+
+    int deletedCount = 0;
+
+    // Delete outliers
+    for (var point in dataPoints) {
+      if (isOutlier(point) && point.uuid.isNotEmpty) {
+        final success = await health.deleteByUUID(uuid: point.uuid, type: point.type);
+        if (success) deletedCount++;
+      }
+    }
+
+    return deletedCount;
+  }
+}
+
+// Usage
+final deleter = SelectiveDeleter(health);
+
+final deletedCount = await deleter.deleteOutliers(
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now().subtract(Duration(days: 30)),
+  endTime: DateTime.now(),
+  isOutlier: (point) {
+    final value = (point.value as NumericHealthValue).numericValue;
+    // Delete weights outside reasonable range
+    return value < 30 || value > 300;
+  },
+);
+
+print('Deleted $deletedCount outlier readings');
+```
+
+`deleteByUUID` returns `false` for the outliers of other apps, so `deletedCount` counts only your app's readings. Use this pattern for types with one value per record, such as `WEIGHT`: on Android, deleting one heart rate sample deletes its whole series.
+
+### Confirm before deleting
+
+Count the affected data points and ask the user to confirm before you delete:
+
+```dart
+Future<bool> safeDelete({
+  required Health health,
+  required HealthDataType type,
+  required DateTime startTime,
+  required DateTime endTime,
+  required Future<bool> Function(int count) confirmDeletion,
+}) async {
+  // First, count the data points in the range
+  final dataPoints = await health.getHealthDataFromTypes(
+    types: [type],
+    startTime: startTime,
+    endTime: endTime,
+  );
+
+  if (dataPoints.isEmpty) {
+    print('No data to delete');
+    return false;
+  }
+
+  // Ask for confirmation
+  final confirmed = await confirmDeletion(dataPoints.length);
+
+  if (!confirmed) {
+    print('Deletion canceled');
+    return false;
+  }
+
+  // Proceed with deletion
+  return await health.delete(
+    type: type,
+    startTime: startTime,
+    endTime: endTime,
+  );
+}
+
+// Usage
+await safeDelete(
+  health: health,
+  type: HealthDataType.STEPS,
+  startTime: start,
+  endTime: end,
+  confirmDeletion: (count) async {
+    print('About to delete $count data points');
+    // In real app, show a dialog
+    return true; // User confirmed
+  },
+);
+```
+
+With READ permission, the count includes the data points of other apps, which `delete` leaves in place.
+
+### Delete a workout
+
+On Android, the `totalDistance` and `totalEnergyBurned` of a workout are records of their own: a `DISTANCE_DELTA` and a `TOTAL_CALORIES_BURNED` record next to the exercise session. `delete` with `WORKOUT` and `deleteByUUID` remove only the session, with its laps and route. For a workout written with `clientRecordId: 'run-42'`, delete all three records by their client record IDs:
+
+```dart
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.WORKOUT,
+  clientRecordId: 'run-42',
+);
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.DISTANCE_DELTA,
+  clientRecordId: 'run-42:distance',
+);
+await health.deleteByClientRecordId(
+  dataTypeKey: HealthDataType.TOTAL_CALORIES_BURNED,
+  clientRecordId: 'run-42:calories',
+);
+```
+
+On iOS, the totals are stored on the workout, so `delete` with `WORKOUT` and `deleteByUUID` remove them with it. To write a workout with a client record ID, see [Workouts](/docs/flutter-plugins/health/writing/workouts).
+
+## Permissions
+
+Deletion requires WRITE permission:
+
+```dart
+final types = [HealthDataType.STEPS, HealthDataType.WEIGHT];
+
+final granted = await health.requestAuthorization(
+  types,
+  permissions: List.filled(types.length, HealthDataAccess.WRITE),
+);
+
+if (granted) {
+  // Can now delete data
+  await health.delete(
+    type: HealthDataType.STEPS,
+    startTime: start,
+    endTime: end,
+  );
+}
+```
+
+On Android, also declare the write permission of each type, such as `android.permission.health.WRITE_STEPS`, in `android/app/src/main/AndroidManifest.xml`; see [Android](/docs/flutter-plugins/health/platform-setup/android). On iOS, `true` from `requestAuthorization` means only that HealthKit completed the request. To check WRITE access on either platform, call `hasPermissions` with `HealthDataAccess.WRITE`.
+
+For managing permissions, see [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Error handling
+
+The delete methods return `false` when the platform does not delete the data, and throw for an invalid call:
+
+| Result | When |
+| --- | --- |
+| `false` | The platform did not delete the data, for example without WRITE permission or for a type that the platform does not have. `deleteByUUID` also returns `false` for a data point that does not exist or that another app wrote. On Android, `delete` returns `false` when `endTime` is not after `startTime`, and every method when Health Connect rejects the call. |
+| `ArgumentError` | `startTime` is after `endTime`, `uuid` is empty, or `deleteByUUID` has no `type` on iOS. |
+| `UnsupportedError` | Health Connect is not available on the Android device. The message says why. |
+| `PlatformException` | `deleteByUUID` has no `type` on Android. Its `code` is `error`. |
+| `MissingPluginException` | `deleteByClientRecordId` is called on iOS. |
+
+`delete` returns `true` when your app has no data in the range, so `false` does not mean that there was nothing to delete:
+
+```dart
+Future<void> deleteWithErrorHandling(
+  HealthDataType type,
+  DateTime start,
+  DateTime end,
+) async {
+  try {
+    final success = await health.delete(
+      type: type,
+      startTime: start,
+      endTime: end,
+    );
+
+    if (success) {
+      print('✓ Data deleted successfully');
+    } else {
+      print('✗ Deletion failed');
+      print('  Check the WRITE permission and the data type');
+    }
+  } on ArgumentError catch (e) {
+    print('✗ Invalid time range: ${e.message}');
+  } on UnsupportedError catch (e) {
+    print('✗ Health Connect is not available: ${e.message}');
+  }
+}
+```
+
+The delete methods never throw a `HealthPlatformException`. Reads do, including a read that finds the data points to delete. For the exception types, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+Health Connect also rejects calls once the app has used up an API quota; see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- Supports `delete`, `deleteByUUID` and `deleteByClientRecordId`. Pass `type` to `deleteByUUID`.
+- `delete` needs an `endTime` after `startTime`, and returns `false` otherwise.
+- `deleteByUUID` deletes the whole record that a data point belongs to, and `delete` with any sleep type deletes whole sleep sessions.
+- The distance and energy burned of a workout are records of their own; see [Delete a workout](#delete-a-workout).
+
+</Tab>
+<Tab value="iOS">
+
+- Supports `delete` and `deleteByUUID`. `deleteByClientRecordId` throws a `MissingPluginException`.
+- `delete` removes your app's samples that start in the range.
+- Since 14.0.0, a sleep type or headache severity deletes only the samples of that type.
+- The totals of a workout are stored on the workout and go with it.
+
+</Tab>
+</Tabs>
+
+## Related
+
+- [Permissions](/docs/flutter-plugins/health/permissions): manage write permissions
+- [Data points](/docs/flutter-plugins/health/reading/basic): get data points with UUIDs
+- [Numeric data](/docs/flutter-plugins/health/writing/basic): write values with a client record ID
+- [Sleep sessions](/docs/flutter-plugins/health/writing/sleep): write and delete a night of sleep

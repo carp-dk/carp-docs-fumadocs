@@ -41,6 +41,7 @@ Use Bun: `bun install` applies the fixes in `patches/` (M3E and fumadocs-openapi
 | Icons | `src/components/ui/icons.tsx` (`materialIcons`), logos in `src/components/ui/brand-icons.tsx` |
 | Navbar menus | `src/lib/layout.shared.tsx` |
 | Changelog sources | `src/lib/changelog.ts` (`changelogSources`) |
+| Latest version of each versioned section, and redirects for pages it dropped | `src/lib/versions.ts` (`latestVersions`), `routeRules` in `vite.config.ts` |
 | Backend API document URL, endpoint groups, page titles and slugs | `src/lib/backend-api.ts` |
 | Backend API endpoint pages and their UI | `src/lib/openapi.ts`, `src/lib/backend-api-client.ts`, `src/components/api-page.tsx`, `src/styles/openapi.css` |
 | Colors, type and component styles | `src/styles/` |
@@ -61,7 +62,7 @@ samples included, use American spelling.
 | --- | --- | --- |
 | Overview | `content/docs` | — |
 | Mobile Sensing | `content/docs/mobile-sensing` | `carp_mobile_sensing` |
-| Health | `content/docs/flutter-plugins/health` | `health` |
+| Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
@@ -141,8 +142,10 @@ icon: Download
 ### Add a page
 
 1. Create `<slug>.mdx`, with a short kebab-case slug, in the section's folder from [Sections](#sections) or in
-   a group folder inside it: for example `content/docs/flutter-plugins/health/<slug>.mdx`. The URL is `/docs/`
-   plus the path under `content/docs` without `.mdx`; an `index.mdx` takes its folder's URL.
+   a group folder inside it: for example `content/docs/flutter-plugins/debug-toolkit/<slug>.mdx`. The URL is
+   `/docs/` plus the path under `content/docs` without `.mdx`; an `index.mdx` takes its folder's URL. In a
+   versioned section, create the page in the latest version's folder; see
+   [Versioned sections](#versioned-sections).
 2. Write the frontmatter.
 3. Add the slug to the folder's `meta.json`, in its group.
 4. If the page belongs in a navbar menu (Get started or Mobile Sensing), add it to `src/lib/layout.shared.tsx`
@@ -178,6 +181,50 @@ in the parent's `pages`. An optional `index.mdx` introduces the group, takes the
    packages"), a Card under "Package guides" in `content/docs/api-reference.mdx` and a row to the section
    table in `README.md`. If the package has no row in the package tables of
    `api-reference.mdx`, add one to the matching table.
+
+### Versioned sections
+
+A package section can keep the docs of earlier major versions next to the current ones. Health does: its
+folder holds `v14/` (14.x, the latest) and `v13/` (13.x). On their pages, the sidebar shows a **Version**
+dropdown below the **Section** dropdown, and switching versions keeps the reader on the same page.
+
+```json
+{ "title": "Health", "description": "health", "icon": "Heart", "root": true, "pages": ["v14", "v13"] }
+```
+
+- The section's `meta.json` keeps the section's title, description and icon, and lists only its version
+  folders, newest first. The section has no pages outside them.
+- Each version is a folder named `v<major>` with its own `meta.json`: `"title": "14.x"`, a short `description`,
+  an `icon` (`Rocket` for the latest, `History` for earlier versions), `"root": "version"` and `pages` that
+  follow the package section rules: `index` first, then `changelog` and the `---Links---` group last.
+- `latestVersions` in `src/lib/versions.ts` names the latest version's folder. Its pages are served at the
+  section's own URLs (`v14/reading/basic.mdx` at `/docs/flutter-plugins/health/reading/basic`), so links
+  into the section always open the current docs. Earlier versions keep the folder in the URL
+  (`/docs/flutter-plugins/health/v13/reading/basic`). The dev server and the build fail when
+  `latestVersions` and the first folder in the section's `meta.json` disagree.
+- Link pages of the latest version without the folder, and pages of an earlier version with it. A page of
+  an earlier version links its own version's pages.
+- Pages of earlier versions show a notice above the title that links the same page in the latest version.
+  Search shows the version the reader is in and, on other pages, only the latest version. Ask AI and
+  `llms-full.txt` use only the latest version; `llms.txt` and the sitemap list every version.
+- In an earlier version, the pub.dev Chip and `---Links---` row link the version's last release
+  (`https://pub.dev/packages/health/versions/13.3.2`), and API reference links use that release instead of
+  `latest` (`https://pub.dev/documentation/health/13.3.2/`).
+- The Version dropdown finds the same page in the other version by its path in the version folder. Keep a
+  page's path when it carries over; a page that only one version has opens the other version's overview.
+- Change an earlier version only to fix an error in it. Write new content in the latest version.
+
+To release a new major version, for example 15.x of Health:
+
+1. Copy the latest folder (`v14/`) to `v15/` and update the copy for the new release.
+2. Set `'flutter-plugins/health': 'v15'` in `latestVersions`, give `v15/meta.json` the title `15.x` and the
+   `Rocket` icon, give `v14/meta.json` the `History` icon, and list `v15` first in the section's `meta.json`.
+3. In `v14/`, add the folder to every link into the section (`/docs/flutter-plugins/health/v14/...`), and
+   point its pub.dev and API reference links at its last release.
+4. When the new version drops a page, add a redirect from its old URL to the page that replaces it in
+   `routeRules` in `vite.config.ts`, as the 14.x docs do for `reading/aggregate`.
+5. Point links from other sections at the version their package depends on, and check the search for both
+   versions in `bun run dev`.
 
 ## Writing style
 
@@ -358,8 +405,9 @@ Use bold for:
   - a class: `https://pub.dev/documentation/<package>/latest/<library>/<Class>-class.html`;
   - a member: `https://pub.dev/documentation/<package>/latest/<library>/<Class>/<member>.html`;
   - release history: `https://pub.dev/packages/<package>/changelog`.
-- Documentation links always use `latest`. Library paths change between releases, so open a class or member
-  link before you add it.
+- Documentation links always use `latest`, except in an earlier version of a
+  [versioned section](#versioned-sections), which links its last release. Library paths change between
+  releases, so open a class or member link before you add it.
 - GitHub: link a repository by its project name (PulmonaryMonitor for `pulmonary_monitor_app`), and a folder
   with a lowercase phrase that names what it holds ("the
   [CAMS demo app](https://github.com/carp-dk/carp.sensing-flutter/tree/main/apps/carp_mobile_sensing_app)").
@@ -534,6 +582,11 @@ These rules override the general rules for pages in that section.
 
 ### Health
 
+- The section is versioned: `v14/` documents health 14.x (the latest) and `v13/` health 13.x. Write new
+  content in `v14/`. See [Versioned sections](#versioned-sections).
+- `carp_health_package` 4.1.1 depends on `health` ^13.3.2, and `research_package` 3.x on `health` 13.x, so
+  the Health Sampling pages and the Survey Sampling installation page link the 13.x pages
+  (`/docs/flutter-plugins/health/v13/...`). Point them at the latest version when those packages move to 14.x.
 - `health` is a standalone Flutter plugin, so these pages use no CARP study terms. The person using the app is
   "the user".
 - Write the access levels READ and WRITE as bare uppercase words in prose ("requires WRITE permission"), and

@@ -1,0 +1,526 @@
+---
+title: Specialized types
+description: Write menstruation flow, sexual activity, audiograms, insulin delivery and activity intensity using their dedicated write methods.
+---
+
+Menstruation flow, sexual activity, audiograms, insulin delivery and activity intensity each have a write method of their own. `writeHealthData` throws an `ArgumentError` for `SEXUAL_ACTIVITY` and `ACTIVITY_INTENSITY`, and on iOS for `MENSTRUATION_FLOW` and `INSULIN_DELIVERY`.
+
+Support varies by platform:
+
+| Method | Data type | Android | iOS |
+| --- | --- | --- | --- |
+| [`writeMenstruationFlow`](#menstruation-flow) | `MENSTRUATION_FLOW` | Yes | Yes |
+| [`writeSexualActivity`](#sexual-activity) | `SEXUAL_ACTIVITY` | Yes | Yes |
+| [`writeAudiogram`](#audiogram-ios) | `AUDIOGRAM` | No | Yes |
+| [`writeInsulinDelivery`](#insulin-delivery-ios) | `INSULIN_DELIVERY` | No | Yes |
+| [`writeActivityIntensity`](#activity-intensity-android) | `ACTIVITY_INTENSITY` | Yes | No |
+
+For the details per platform, see [Platform differences](#platform-differences).
+
+## Menstruation flow
+
+`writeMenstruationFlow` writes one menstrual flow entry.
+
+```dart
+Future<bool> writeMenstruationFlow({
+  required MenstrualFlow flow,
+  required DateTime startTime,
+  required DateTime endTime,
+  required bool isStartOfCycle,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `flow` | `MenstrualFlow` | Yes | — | The flow. See [Flow types](#flow-types). |
+| `startTime` | `DateTime` | Yes | — | Time of the entry on Android |
+| `endTime` | `DateTime` | Yes | — | Time of the entry on iOS |
+| `isStartOfCycle` | `bool` | Yes | — | Whether the entry starts a menstrual cycle (iOS only) |
+| `recordingMethod` | `RecordingMethod` | No | `automatic` | How the entry was recorded. On iOS, it must be `manual` or `automatic`. |
+
+Health Connect saves the entry at `startTime` and HealthKit at `endTime`, so pass the same time for both. The method returns `true` when the entry was saved. Reads return a `MenstruationFlowHealthValue` with the `flow` and, on iOS, `isStartOfCycle`.
+
+### Flow types
+
+`MenstrualFlow` has six values, and each platform saves only some of them as themselves:
+
+| Value | Android | iOS |
+| --- | --- | --- |
+| `unspecified` | Saved | Throws a `PlatformException` with code `WRITE_ERROR` |
+| `none` | Throws an `ArgumentError` | Saved as `unspecified` |
+| `light` | Saved | Saved |
+| `medium` | Saved | Saved |
+| `heavy` | Saved | Saved |
+| `spotting` | Throws an `ArgumentError` | Saved as `none` |
+
+<Callout type="warning" title="Known issue">
+
+On iOS, the plugin maps `unspecified`, `none` and `spotting` to the wrong HealthKit values: `unspecified` fails, and the other two are saved as another flow. On iOS, write only `light`, `medium` and `heavy`.
+
+</Callout>
+
+### Write the flow
+
+```dart
+// Log menstruation flow
+await health.writeMenstruationFlow(
+  flow: MenstrualFlow.medium,
+  startTime: time,
+  endTime: time,
+  isStartOfCycle: true,
+);
+
+// Different flow levels
+final morning = DateTime(2024, 1, 16, 8, 0);
+await health.writeMenstruationFlow(
+  flow: MenstrualFlow.heavy,
+  startTime: morning,
+  endTime: morning,
+  isStartOfCycle: false,
+);
+```
+
+### Log a period
+
+This class writes one flow entry per day of a period, and marks the first day as the start of the cycle:
+
+```dart
+class CycleTracker {
+  final Health health;
+
+  CycleTracker(this.health);
+
+  Future<void> logDailyFlow(MenstrualFlow flow, {bool isStartOfCycle = false}) async {
+    final now = DateTime.now();
+    await health.writeMenstruationFlow(
+      flow: flow,
+      startTime: now,
+      endTime: now,
+      isStartOfCycle: isStartOfCycle,
+    );
+  }
+
+  Future<void> logPeriod({
+    required DateTime startDate,
+    required int durationDays,
+    required List<MenstrualFlow> dailyFlow,
+  }) async {
+    for (int i = 0; i < durationDays && i < dailyFlow.length; i++) {
+      final date = startDate.add(Duration(days: i));
+      await health.writeMenstruationFlow(
+        flow: dailyFlow[i],
+        startTime: date,
+        endTime: date,
+        isStartOfCycle: i == 0,
+      );
+    }
+  }
+}
+
+// Usage
+final tracker = CycleTracker(health);
+
+// Log a 5-day period
+await tracker.logPeriod(
+  startDate: DateTime(2024, 1, 15),
+  durationDays: 5,
+  dailyFlow: [
+    MenstrualFlow.light,
+    MenstrualFlow.medium,
+    MenstrualFlow.heavy,
+    MenstrualFlow.medium,
+    MenstrualFlow.light,
+  ],
+);
+```
+
+## Sexual activity
+
+`writeSexualActivity` writes a sexual activity entry, including whether protection was used.
+
+```dart
+Future<bool> writeSexualActivity({
+  SexualActivityProtection protectionUsed = SexualActivityProtection.unknown,
+  required DateTime startTime,
+  DateTime? endTime,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+  String? clientRecordId,
+  double? clientRecordVersion,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `protectionUsed` | `SexualActivityProtection` | No | `unknown` | `protected`, `unprotected` or `unknown` |
+| `startTime` | `DateTime` | Yes | — | Start of the activity |
+| `endTime` | `DateTime?` | No | `startTime` | End of the activity (iOS only) |
+| `recordingMethod` | `RecordingMethod` | No | `automatic` | How the entry was recorded. On iOS, it must be `manual` or `automatic`. |
+| `clientRecordId` | `String?` | No | — | Your id of the entry, to write it again without adding a copy (Android only) |
+| `clientRecordVersion` | `double?` | No | — | Version of the entry with `clientRecordId` (Android only) |
+
+On Android, Health Connect saves the entry as an instant at `startTime`, and keeps `clientRecordId` only together with `clientRecordVersion`. On iOS, HealthKit saves the entry from `startTime` to `endTime`, and saves `protectionUsed` as metadata when it is not `unknown`.
+
+The method returns `true` when the entry was saved. Reads return a `SexualActivityHealthValue` with `protectionUsed`.
+
+### Write an entry
+
+```dart
+await health.writeSexualActivity(
+  protectionUsed: SexualActivityProtection.protected,
+  startTime: time,
+  recordingMethod: RecordingMethod.manual,
+);
+```
+
+## Audiogram (iOS)
+
+`writeAudiogram` writes the result of a hearing test: the hearing threshold of each ear at each tested frequency. Health Connect has no hearing tests, so on Android the method throws an `UnsupportedError`.
+
+```dart
+Future<bool> writeAudiogram({
+  required List<double> frequencies,
+  required List<double> leftEarSensitivities,
+  required List<double> rightEarSensitivities,
+  required DateTime startTime,
+  DateTime? endTime,
+  Map<String, dynamic>? metadata,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `frequencies` | `List<double>` | Yes | — | Tested frequencies in Hz, unique and in ascending order |
+| `leftEarSensitivities` | `List<double>` | Yes | — | Left ear thresholds in decibels hearing level (dB HL), one per frequency |
+| `rightEarSensitivities` | `List<double>` | Yes | — | Right ear thresholds in dB HL, one per frequency |
+| `startTime` | `DateTime` | Yes | — | Start of the test |
+| `endTime` | `DateTime?` | No | `startTime` | End of the test |
+| `metadata` | `Map<String, dynamic>?` | No | — | `HKDeviceName` and `HKExternalUUID`, each optional, with `String` values. Other keys are ignored. |
+
+Before it saves the audiogram, the plugin checks HealthKit's limits and throws a `PlatformException` with code `INVALID_ARGUMENT` for:
+
+- more than 30 frequencies, or frequencies that are not unique and in ascending order;
+- a frequency outside 0 to 30,000 Hz, or a threshold outside -20 to 160 dB HL;
+- a metadata value that is not a `String`;
+- a time range longer than 4 days.
+
+Reads return an `AudiogramHealthValue`, whose `leftEarSensitivities` and `rightEarSensitivities` are `List<num?>`: `null` where an ear was not tested at a frequency.
+
+### Write an audiogram
+
+```dart
+// Standard audiogram frequencies
+await health.writeAudiogram(
+  frequencies: [125, 250, 500, 1000, 2000, 4000, 8000],
+  leftEarSensitivities: [20, 20, 15, 15, 20, 25, 30],
+  rightEarSensitivities: [20, 15, 15, 20, 20, 20, 25],
+  startTime: DateTime.now(),
+);
+```
+
+### Extended frequency range
+
+```dart
+// Extended audiogram with more frequencies
+await health.writeAudiogram(
+  frequencies: [
+    125, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000
+  ],
+  leftEarSensitivities: [
+    25, 20, 15, 15, 15, 20, 20, 25, 30, 35, 40
+  ],
+  rightEarSensitivities: [
+    20, 20, 15, 15, 15, 15, 20, 20, 25, 30, 35
+  ],
+  startTime: DateTime.now(),
+);
+```
+
+### Classify hearing loss
+
+This example saves an audiogram and classifies each ear by its pure tone average (PTA):
+
+```dart
+String classifyHearingLoss(double averageThreshold) {
+  if (averageThreshold <= 25) {
+    return 'Normal';
+  } else if (averageThreshold <= 40) {
+    return 'Mild hearing loss';
+  } else if (averageThreshold <= 55) {
+    return 'Moderate hearing loss';
+  } else if (averageThreshold <= 70) {
+    return 'Moderately severe hearing loss';
+  } else if (averageThreshold <= 90) {
+    return 'Severe hearing loss';
+  } else {
+    return 'Profound hearing loss';
+  }
+}
+
+class AudiogramAnalyzer {
+  static double calculatePTA(List<double> frequencies, List<double> sensitivities) {
+    // Pure Tone Average: average of 500, 1000, 2000 Hz
+    const ptaFrequencies = [500.0, 1000.0, 2000.0];
+    if (!ptaFrequencies.every(frequencies.contains)) return 0;
+    final total = ptaFrequencies
+        .map((frequency) => sensitivities[frequencies.indexOf(frequency)])
+        .reduce((a, b) => a + b);
+    return total / ptaFrequencies.length;
+  }
+
+  static Future<void> saveAndAnalyze(
+    Health health,
+    List<double> frequencies,
+    List<double> leftEar,
+    List<double> rightEar,
+  ) async {
+    // Save audiogram
+    await health.writeAudiogram(
+      frequencies: frequencies,
+      leftEarSensitivities: leftEar,
+      rightEarSensitivities: rightEar,
+      startTime: DateTime.now(),
+    );
+
+    // Analyze results
+    final leftPTA = calculatePTA(frequencies, leftEar);
+    final rightPTA = calculatePTA(frequencies, rightEar);
+
+    print('Left ear PTA: ${leftPTA.toStringAsFixed(1)} dB');
+    print('Classification: ${classifyHearingLoss(leftPTA)}');
+    print('Right ear PTA: ${rightPTA.toStringAsFixed(1)} dB');
+    print('Classification: ${classifyHearingLoss(rightPTA)}');
+  }
+}
+```
+
+`calculatePTA` looks up the thresholds at 500, 1000 and 2000 Hz, and returns 0 when the audiogram did not test one of them.
+
+## Insulin delivery (iOS)
+
+`writeInsulinDelivery` writes an insulin dose with its delivery reason. Health Connect has no insulin type, so on Android the method throws an `UnsupportedError`.
+
+```dart
+Future<bool> writeInsulinDelivery(
+  double units,
+  InsulinDeliveryReason reason,
+  DateTime startTime,
+  DateTime endTime,
+)
+```
+
+The parameters are positional, in this order:
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `units` | `double` | Yes | Dose in international units (IU) |
+| `reason` | `InsulinDeliveryReason` | Yes | `BASAL` or `BOLUS`; `NOT_SET` throws an `ArgumentError` |
+| `startTime` | `DateTime` | Yes | Start of the delivery |
+| `endTime` | `DateTime` | Yes | End of the delivery, not before `startTime` |
+
+HealthKit saves `reason` as the delivery reason of the sample. The method returns `true` when the dose was saved, and reads return an `InsulinDeliveryHealthValue` with `units` and `reason`.
+
+### Write a dose
+
+```dart
+// Bolus insulin dose
+await health.writeInsulinDelivery(5.0, InsulinDeliveryReason.BOLUS, time, time);
+
+// Basal insulin dose
+await health.writeInsulinDelivery(12.0, InsulinDeliveryReason.BASAL, start, end);
+```
+
+### Log doses by delivery reason
+
+HealthKit stores the delivery reason of a dose, not the type of insulin. This class logs basal and bolus doses:
+
+```dart
+class InsulinLogger {
+  final Health health;
+
+  InsulinLogger(this.health);
+
+  Future<bool> logDose({
+    required double units,
+    required InsulinDeliveryReason reason,
+    DateTime? administeredAt,
+  }) async {
+    final time = administeredAt ?? DateTime.now();
+    final success = await health.writeInsulinDelivery(units, reason, time, time);
+
+    if (success) {
+      print('Logged $units units of ${reason.name} insulin');
+    }
+
+    return success;
+  }
+
+  Future<void> logBasalBolusTherapy({
+    required double basalUnits,
+    required double bolusUnits,
+  }) async {
+    final now = DateTime.now();
+
+    // Log basal insulin
+    await logDose(
+      units: basalUnits,
+      reason: InsulinDeliveryReason.BASAL,
+      administeredAt: now,
+    );
+
+    // Log bolus insulin
+    await logDose(
+      units: bolusUnits,
+      reason: InsulinDeliveryReason.BOLUS,
+      administeredAt: now,
+    );
+  }
+}
+
+// Usage
+final logger = InsulinLogger(health);
+
+// Meal-time bolus
+await logger.logDose(
+  units: 4.0,
+  reason: InsulinDeliveryReason.BOLUS,
+);
+
+// Basal-bolus therapy
+await logger.logBasalBolusTherapy(
+  basalUnits: 10.0,
+  bolusUnits: 5.0,
+);
+```
+
+## Activity intensity (Android)
+
+`writeActivityIntensity` writes a period of moderate or vigorous activity, from which Health Connect counts activity minutes. HealthKit has no activity intensity, so on iOS the method throws an `UnsupportedError`.
+
+```dart
+Future<bool> writeActivityIntensity({
+  required ActivityIntensityLevel intensityLevel,
+  required DateTime startTime,
+  DateTime? endTime,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+  String? clientRecordId,
+  double? clientRecordVersion,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `intensityLevel` | `ActivityIntensityLevel` | Yes | — | `moderate` or `vigorous`; `unknown` throws an `ArgumentError` |
+| `startTime` | `DateTime` | Yes | — | Start of the activity |
+| `endTime` | `DateTime?` | No | `startTime` | End of the activity, after `startTime` |
+| `recordingMethod` | `RecordingMethod` | No | `automatic` | How the activity was recorded |
+| `clientRecordId` | `String?` | No | — | Your id of the record, to write it again without adding a copy |
+| `clientRecordVersion` | `double?` | No | — | Version of the record with `clientRecordId` |
+
+Pass an `endTime` after `startTime`: Health Connect saves no activity intensity without a duration, so a write without `endTime` returns `false`.
+
+Activity intensity needs Android 16, or Android 14 or 15 with SDK extension 16. On Android 13 and lower, it needs a recent Health Connect app.
+
+Without the feature, the method throws a `HealthException` with `HealthErrorCode.notSupported` before Health Connect is called. Check the feature with `isActivityIntensityAvailable`, not `hasPermissions`.
+
+The method returns `true` when the period was saved. Reads return an `ActivityIntensityHealthValue` with the `intensityLevel` and the `minutes` of the period.
+
+### Write a period of activity
+
+```dart
+if (await health.isActivityIntensityAvailable()) {
+  await health.writeActivityIntensity(
+    intensityLevel: ActivityIntensityLevel.moderate,
+    startTime: start,
+    endTime: end,
+    recordingMethod: RecordingMethod.manual,
+  );
+}
+```
+
+## Permissions
+
+Request WRITE permission for each type you write. On Android, a request that includes a type Health Connect does not have, such as `AUDIOGRAM`, returns `false` without showing the dialog. Request only the types that the platform has:
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+```dart
+final types = [
+  HealthDataType.MENSTRUATION_FLOW,
+  HealthDataType.SEXUAL_ACTIVITY,
+  if (await health.isActivityIntensityAvailable())
+    HealthDataType.ACTIVITY_INTENSITY,
+];
+
+final granted = await health.requestAuthorization(
+  types,
+  permissions: List.filled(types.length, HealthDataAccess.WRITE),
+);
+```
+
+Declare `WRITE_MENSTRUATION`, `WRITE_SEXUAL_ACTIVITY` and `WRITE_ACTIVITY_INTENSITY` in `android/app/src/main/AndroidManifest.xml`, and the matching `READ_` permissions to read the data.
+
+</Tab>
+<Tab value="iOS">
+
+```dart
+final types = [
+  HealthDataType.MENSTRUATION_FLOW,
+  HealthDataType.SEXUAL_ACTIVITY,
+  HealthDataType.AUDIOGRAM,
+  HealthDataType.INSULIN_DELIVERY,
+];
+
+final granted = await health.requestAuthorization(
+  types,
+  permissions: List.filled(types.length, HealthDataAccess.WRITE),
+);
+```
+
+</Tab>
+</Tabs>
+
+Requesting WRITE permission for a type that HealthKit lets apps only read, such as `ELECTROCARDIOGRAM`, throws an `ArgumentError`. For all permissions, see [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Error handling
+
+The methods throw these errors:
+
+| Method | Errors |
+| --- | --- |
+| `writeMenstruationFlow` | `ArgumentError` for `none` or `spotting` on Android, and for a `recordingMethod` other than `manual` or `automatic` on iOS. `PlatformException` with code `WRITE_ERROR` for `unspecified` on iOS, and with code `INVALID_ARGUMENT` for an `endTime` that HealthKit does not accept. |
+| `writeSexualActivity` | `ArgumentError` when `startTime` is after `endTime`, and for a `recordingMethod` other than `manual` or `automatic` on iOS. `PlatformException` with code `INVALID_ARGUMENT` for a time range that HealthKit does not accept. |
+| `writeAudiogram` | `ArgumentError` for empty lists, lists of different lengths or a `startTime` after `endTime`. `UnsupportedError` on Android. `PlatformException` with code `INVALID_ARGUMENT` for an audiogram outside HealthKit's limits. |
+| `writeInsulinDelivery` | `ArgumentError` for `NOT_SET` or a `startTime` after `endTime`. `UnsupportedError` on Android. `PlatformException` with code `INVALID_ARGUMENT` for a time range that HealthKit does not accept. |
+| `writeActivityIntensity` | `UnsupportedError` on iOS. `ArgumentError` for `unknown` or a `startTime` after `endTime`. `HealthException` with `HealthErrorCode.notSupported` without the activity intensity feature. |
+
+On Android, `writeMenstruationFlow`, `writeSexualActivity` and `writeActivityIntensity` also throw an `UnsupportedError` when Health Connect is not available. The `PlatformException` errors come from iOS only. For the error types, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- `writeAudiogram` and `writeInsulinDelivery` throw an `UnsupportedError`: Health Connect has neither type.
+- Menstruation flow is saved at `startTime`, without the start-of-cycle flag. `none` and `spotting` throw an `ArgumentError`.
+- Sexual activity is saved as an instant at `startTime`, and `endTime` is ignored.
+- `writeActivityIntensity` needs the activity intensity feature; check it with `isActivityIntensityAvailable`.
+
+</Tab>
+<Tab value="iOS">
+
+- `writeActivityIntensity` throws an `UnsupportedError`: HealthKit has no activity intensity.
+- Menstruation flow is saved at `endTime`, with the start-of-cycle flag. Only `light`, `medium` and `heavy` are saved as themselves.
+- Sexual activity spans `startTime` to `endTime`. With `unknown` protection, no protection metadata is saved.
+- A `manual` recording method marks menstruation flow and sexual activity as entered by the user.
+
+</Tab>
+</Tabs>
+
+## Related
+
+- [Numeric data](/docs/flutter-plugins/health/writing/basic): general health data
+- [Sleep sessions](/docs/flutter-plugins/health/writing/sleep): nights of sleep with their stages
+- [Mindfulness sessions](/docs/flutter-plugins/health/writing/mindfulness): meditation and breathing sessions
+- [Data types](/docs/flutter-plugins/health/data-types): all available types

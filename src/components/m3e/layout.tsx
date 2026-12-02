@@ -16,7 +16,7 @@ import { LayoutLinks, type LinkItemType, type NavOptions } from './navigation';
 import { getSidebarScope, SidebarTabs, type SidebarTab, type SidebarTabsOptions } from './sidebar-tabs';
 import { MobileDrawer } from './mobile-drawer';
 import { DocsGraphContext, type DocsGraph } from './mdx/graph-view';
-import { TreeContext, flattenPages } from './tree-context';
+import { OlderVersionContext, TreeContext, flattenPages } from './tree-context';
 
 export interface BaseLayoutProps {
   nav?: NavOptions;
@@ -157,7 +157,7 @@ export function DocsLayout({ tree, searchPages, nav, githubUrl, aiChat, children
   </>;
 
   return (
-    <TreeContext value={scope.tree}><DocsGraphContext value={graph ?? { nodes: [], links: [] }}>
+    <TreeContext value={scope.tree}><OlderVersionContext value={scope.olderVersion}><DocsGraphContext value={graph ?? { nodes: [], links: [] }}>
       <div id="docs-layout" inert={mobileOpen} data-sidebar-collapsed={String(hiddenSidebar)} data-chat-open={String(Boolean(aiChat?.open))}>
         <a className="docs-skip-link" href="#docs-article">Skip to content</a>
         <aside className="docs-sidebar" aria-label="Sidebar" inert={hiddenSidebar}>
@@ -191,8 +191,8 @@ export function DocsLayout({ tree, searchPages, nav, githubUrl, aiChat, children
         {sidebarContent(true)}
         <LayoutLinks links={links} mobile onNavigate={() => setMobileOpen(false)} />
       </MobileDrawer>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} pages={searchPages} allowedUrls={scope.versionUrls} />
-    </DocsGraphContext></TreeContext>
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} pages={searchPages} hiddenUrls={scope.hiddenUrls} tag={scope.searchTag} />
+    </DocsGraphContext></OlderVersionContext></TreeContext>
   );
 }
 

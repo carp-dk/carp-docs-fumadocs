@@ -1,0 +1,703 @@
+---
+title: Interval data
+description: Fetch health data aggregated into fixed time intervals using getHealthIntervalDataFromTypes.
+---
+
+`getHealthIntervalDataFromTypes` aggregates each data type over intervals of a fixed number of seconds, such as hours or days. Cumulative types such as steps give a sum per interval, and other types such as heart rate an average. Sleep and mindfulness give the minutes they cover.
+
+Use it for charts, summaries and trend analysis.
+
+<Callout type="info" title="Replaces getHealthAggregateDataFromTypes">
+
+`getHealthAggregateDataFromTypes` is deprecated in 14.0.0 and throws `UnsupportedError` without calling the platform. For a total over a time range, read one interval that spans the range; see [Total over a range](#total-over-a-range). For workout totals and the rest of the migration, see [Replace aggregate reads](/docs/flutter-plugins/health/upgrading#replace-aggregate-reads).
+
+</Callout>
+
+## Signature
+
+```dart
+Future<List<HealthDataPoint>> getHealthIntervalDataFromTypes({
+  required DateTime startDate,
+  required DateTime endDate,
+  required List<HealthDataType> types,
+  required int interval,
+  List<RecordingMethod> recordingMethodsToFilter = const [],
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `startDate` | `DateTime` | Yes | — | Start of the range and of the first interval |
+| `endDate` | `DateTime` | Yes | — | End of the range, after `startDate` |
+| `types` | `List<HealthDataType>` | Yes | — | Health data types to aggregate; each type is read once |
+| `interval` | `int` | Yes | — | Interval length in seconds, 1 or more |
+| `recordingMethodsToFilter` | `List<RecordingMethod>` | No | `const []` | Recording methods to leave out where the platform can; see [Filter by recording method](#filter-by-recording-method) |
+
+## Return value
+
+The method returns a `List<HealthDataPoint>` with one data point per type and per interval that has data:
+
+- Intervals without data are left out on both platforms. Do not expect a point for every interval.
+- The points come type by type, in the order of `types`, and oldest first within a type.
+- Each `value` is a `NumericHealthValue`, also for `SKIN_TEMPERATURE` and `ACTIVITY_INTENSITY`, whose data points hold other value types. For what the number means, see [Aggregation behavior](#aggregation-behavior).
+- Values are in the type's default unit, such as kilograms for `WEIGHT` and minutes for the sleep types. Interval reads take no `preferredUnits`.
+- `dateFrom` and `dateTo` are the bounds of the interval.
+- `sourceName` lists the apps whose data the point holds, joined by `", "`. These are package names on Android and bundle identifiers on iOS, where devices may also appear. `sourceId` and `uuid` are empty, and `recordingMethod` is `RecordingMethod.unknown`.
+
+## Common intervals
+
+```dart
+const int INTERVAL_HOUR = 3600;        // 1 hour
+const int INTERVAL_DAY = 86400;        // 1 day (24 hours)
+const int INTERVAL_WEEK = 604800;      // 1 week (7 days)
+const int INTERVAL_MONTH = 2592000;    // ~30 days
+```
+
+Intervals start at `startDate` and follow each other every `interval` seconds; they are not aligned to calendar days or clock hours. For calendar days, start the range at local midnight, for example with `DateTime(now.year, now.month, now.day - 6)` for the last seven days.
+
+## Examples
+
+### Daily aggregation
+
+```dart
+final dailySteps = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 7)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.STEPS],
+  interval: 86400, // 1 day in seconds
+);
+
+print('Daily step counts for last 7 days:');
+for (var point in dailySteps) {
+  final steps = (point.value as NumericHealthValue).numericValue;
+  print('${point.dateFrom.toLocal()}: $steps steps');
+}
+```
+
+### Hourly aggregation
+
+```dart
+final hourlyHeartRate = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 1)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.HEART_RATE],
+  interval: 3600, // 1 hour in seconds
+);
+
+print('Hourly average heart rate:');
+for (var point in hourlyHeartRate) {
+  final hr = (point.value as NumericHealthValue).numericValue;
+  print('${point.dateFrom.hour}:00 - ${point.dateTo.hour}:00: ${hr.toStringAsFixed(1)} BPM');
+}
+```
+
+### Multiple types
+
+Query multiple types in one call:
+
+```dart
+final intervalData = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 30)),
+  endDate: DateTime.now(),
+  types: [
+    HealthDataType.STEPS,
+    HealthDataType.HEART_RATE,
+    HealthDataType.BLOOD_OXYGEN,
+    HealthDataType.WEIGHT,
+  ],
+  interval: 86400, // Daily
+);
+
+// Separate by type
+final stepsByDay = <DateTime, double>{};
+final heartRateByDay = <DateTime, double>{};
+
+for (var point in intervalData) {
+  final date = DateTime(
+    point.dateFrom.year,
+    point.dateFrom.month,
+    point.dateFrom.day,
+  );
+  final value = (point.value as NumericHealthValue).numericValue.toDouble();
+  
+  switch (point.type) {
+    case HealthDataType.STEPS:
+      stepsByDay[date] = value;
+      break;
+    case HealthDataType.HEART_RATE:
+      heartRateByDay[date] = value;
+      break;
+    // ... handle other types
+    default:
+      break;
+  }
+}
+```
+
+On Android, `BLOOD_OXYGEN` has no intervals and returns no data points. On iOS, its averages are fractions from 0 to 1. `WEIGHT` gives the average weight of each interval.
+
+### Chart data
+
+```dart
+Future<List<ChartData>> getWeeklyStepsChart() async {
+  final data = await health.getHealthIntervalDataFromTypes(
+    startDate: DateTime.now().subtract(Duration(days: 7)),
+    endDate: DateTime.now(),
+    types: [HealthDataType.STEPS],
+    interval: 86400, // Daily
+  );
+  
+  return data.map((point) {
+    final steps = (point.value as NumericHealthValue).numericValue;
+    return ChartData(
+      date: point.dateFrom,
+      value: steps.toDouble(),
+    );
+  }).toList();
+}
+
+class ChartData {
+  final DateTime date;
+  final double value;
+  
+  ChartData({required this.date, required this.value});
+}
+```
+
+Days without steps have no data point, so the chart has no bar for them. To show empty days, place each point in its interval by its `dateFrom`.
+
+### Weekly summary
+
+```dart
+Future<Map<String, dynamic>> getWeeklySummary() async {
+  final distanceType = Platform.isAndroid
+      ? HealthDataType.DISTANCE_DELTA
+      : HealthDataType.DISTANCE_WALKING_RUNNING;
+  final data = await health.getHealthIntervalDataFromTypes(
+    startDate: DateTime.now().subtract(Duration(days: 7)),
+    endDate: DateTime.now(),
+    types: [
+      HealthDataType.STEPS,
+      HealthDataType.ACTIVE_ENERGY_BURNED,
+      distanceType,
+    ],
+    interval: 86400, // Daily buckets
+  );
+  
+  // Group by type
+  final byType = <HealthDataType, List<HealthDataPoint>>{};
+  for (var point in data) {
+    byType.putIfAbsent(point.type, () => []).add(point);
+  }
+  
+  // Calculate totals
+  double totalSteps = 0;
+  double totalCalories = 0;
+  double totalDistance = 0;
+  
+  for (var point in byType[HealthDataType.STEPS] ?? []) {
+    totalSteps += (point.value as NumericHealthValue).numericValue;
+  }
+  
+  for (var point in byType[HealthDataType.ACTIVE_ENERGY_BURNED] ?? []) {
+    totalCalories += (point.value as NumericHealthValue).numericValue;
+  }
+  
+  for (var point in byType[distanceType] ?? []) {
+    totalDistance += (point.value as NumericHealthValue).numericValue;
+  }
+  
+  return {
+    'steps': totalSteps,
+    'calories': totalCalories,
+    'distance': totalDistance,
+    'days': byType[HealthDataType.STEPS]?.length ?? 0, // days with steps
+  };
+}
+```
+
+`DISTANCE_WALKING_RUNNING` is iOS only, so Android reads `DISTANCE_DELTA`. A type that the platform does not have throws before anything is read.
+
+### Total over a range
+
+An interval as long as the range gives at most one data point per type. Round the interval up to whole seconds, so that no fraction of a second is left for a second interval:
+
+```dart
+// One interval for the whole range: whole seconds, rounded up, at least 1
+final seconds = (end.difference(start).inMicroseconds / Duration.microsecondsPerSecond).ceil();
+final points = await health.getHealthIntervalDataFromTypes(
+  startDate: start,
+  endDate: end,
+  types: [HealthDataType.ACTIVE_ENERGY_BURNED],
+  interval: seconds < 1 ? 1 : seconds,
+);
+final values = [
+  for (final point in points)
+    if (point.value case NumericHealthValue(:final numericValue)) numericValue.toDouble(),
+];
+final total = values.isEmpty ? null : values.fold<double>(0, (sum, value) => sum + value);
+```
+
+`total` is `null` when the range has no data.
+
+### Sleep per night
+
+Read the time in bed and the sleep stages of one night in one call, with one interval that spans the night. The time in bed is `SLEEP_SESSION` on Android and `SLEEP_IN_BED` on iOS:
+
+```dart
+final now = DateTime.now();
+// From 18:00 the evening before until noon, or until now in the morning
+final nightStart = DateTime(now.year, now.month, now.day - 1, 18);
+final noon = DateTime(now.year, now.month, now.day, 12);
+final nightEnd = now.isBefore(noon) ? now : noon;
+
+const asleepTypes = [
+  HealthDataType.SLEEP_ASLEEP,
+  HealthDataType.SLEEP_LIGHT,
+  HealthDataType.SLEEP_DEEP,
+  HealthDataType.SLEEP_REM,
+];
+final inBedType = Platform.isAndroid ? HealthDataType.SLEEP_SESSION : HealthDataType.SLEEP_IN_BED;
+
+final points = await health.getHealthIntervalDataFromTypes(
+  startDate: nightStart,
+  endDate: nightEnd,
+  types: [inBedType, ...asleepTypes],
+  interval: (nightEnd.difference(nightStart).inMicroseconds / Duration.microsecondsPerSecond).ceil(),
+);
+
+final minutes = <HealthDataType, double>{};
+for (final point in points) {
+  if (point.value case NumericHealthValue(:final numericValue)) {
+    minutes.update(point.type, (sum) => sum + numericValue, ifAbsent: () => numericValue.toDouble());
+  }
+}
+final asleepMinutes = asleepTypes.fold<double>(0, (sum, type) => sum + (minutes[type] ?? 0));
+final inBedMinutes = minutes[inBedType] ?? 0;
+```
+
+Each type counts overlapping data once, but the stage types are added up. When two apps record different stages for the same time, that time counts twice. Apps that record only whole sessions write no stages; use the time in bed for them.
+
+## Custom intervals
+
+### 15-minute intervals
+
+```dart
+final quarterHourly = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(hours: 4)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.HEART_RATE],
+  interval: 900, // 15 minutes in seconds
+);
+```
+
+### 6-hour intervals
+
+```dart
+final sixHourly = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 3)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.BLOOD_GLUCOSE],
+  interval: 21600, // 6 hours in seconds
+);
+```
+
+On Android, `BLOOD_GLUCOSE` has no intervals, so the call returns no data points.
+
+### Monthly intervals
+
+```dart
+// Approximate 30-day intervals
+final monthly = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 365)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.WEIGHT],
+  interval: 2592000, // ~30 days in seconds
+);
+```
+
+Each data point holds the average weight of its interval. On Android, Health Connect returns data from more than 30 days before the app's first permission grant only with the `READ_HEALTH_DATA_HISTORY` permission. For the history permission, see [Health Connect](/docs/flutter-plugins/health/health-connect).
+
+## Filter by recording method
+
+`recordingMethodsToFilter` leaves out data by how it was recorded, as far as the platform can:
+
+| Platform | Recording methods left out | Types filtered |
+| --- | --- | --- |
+| Android | Any | Sleep types only |
+| iOS | `RecordingMethod.manual` only | Every type |
+
+On Android, the intervals of other types are Health Connect aggregates, which include data of every recording method. On iOS, HealthKit marks only the samples that the user entered. A filter that cannot be applied prints a warning to the console, and the data is still read.
+
+### Exclude manual entries
+
+```dart
+final autoSteps = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 7)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.STEPS],
+  interval: 86400,
+  recordingMethodsToFilter: [RecordingMethod.manual],
+);
+```
+
+On iOS, this leaves out the steps that the user entered. On Android, `STEPS` intervals still include manual entries, and the call prints a warning.
+
+For one total without manual steps, see [Step totals](/docs/flutter-plugins/health/reading/steps#exclude-manual-entries). For filtered values per interval, read the data points with `getHealthDataFromTypes` and `recordingMethodsToFilter`, and add them up per interval.
+
+### Filter per platform
+
+```dart
+final platformFiltered = await health.getHealthIntervalDataFromTypes(
+  startDate: start,
+  endDate: end,
+  types: [Platform.isAndroid ? HealthDataType.SLEEP_SESSION : HealthDataType.SLEEP_IN_BED],
+  interval: 86400,
+  recordingMethodsToFilter: Platform.isAndroid
+      ? [RecordingMethod.unknown, RecordingMethod.manual]
+      : [RecordingMethod.manual],
+);
+```
+
+Health Connect records carry one of four recording methods, while HealthKit marks only manual entries. With a sleep type, each platform applies its filter without a warning.
+
+## Aggregation behavior
+
+The value of each data point depends on the type and the platform:
+
+| | Android | iOS |
+| --- | --- | --- |
+| **Sum** | `STEPS`, `ACTIVE_ENERGY_BURNED`, `TOTAL_CALORIES_BURNED`, `DISTANCE_DELTA` and `WATER` | Cumulative types, such as `STEPS`, `ACTIVE_ENERGY_BURNED`, `BASAL_ENERGY_BURNED`, `DISTANCE_WALKING_RUNNING`, `FLIGHTS_CLIMBED` and `WATER` |
+| **Average** | `HEART_RATE`, `WEIGHT`, `HEIGHT`, `POWER`, `CYCLING_CADENCE` and `SKIN_TEMPERATURE` | Other quantity types, such as `HEART_RATE`, `BLOOD_OXYGEN`, `BLOOD_GLUCOSE`, `BODY_TEMPERATURE`, `WEIGHT`, `HEIGHT` and `BODY_FAT_PERCENTAGE` |
+| **Minutes** | Sleep types, `ACTIVITY_INTENSITY` and `MINDFULNESS` | Sleep types and `MINDFULNESS` |
+| **No intervals** | Every other type, such as `BLOOD_OXYGEN`: no data points and no error | Every other type, such as `WORKOUT`: throws `HealthPlatformException` with `invalidArgument` |
+
+On iOS, these quantity types have no intervals either: `APPLE_MOVE_TIME`, `APPLE_STAND_TIME`, `ATRIAL_FIBRILLATION_BURDEN`, `EXERCISE_TIME`, `INSULIN_DELIVERY`, `PERIPHERAL_PERFUSION_INDEX`, `RESPIRATORY_RATE`, `UNDERWATER_DEPTH`, `WALKING_SPEED` and `WATER_TEMPERATURE`. A type that the installed iOS does not have, such as `ROWING_SPEED` before iOS 18, throws `notSupported`.
+
+### Sum
+
+```dart
+// Daily step totals
+final dailySteps = await health.getHealthIntervalDataFromTypes(
+  startDate: start,
+  endDate: end,
+  types: [HealthDataType.STEPS],
+  interval: 86400,
+);
+// Each point = sum of all steps in that day
+```
+
+On Android, the sums of activity types count only the apps in the user's priority list; see [App priority list (Android)](#app-priority-list-android).
+
+### Average
+
+```dart
+// Hourly average heart rate
+final hourlyHR = await health.getHealthIntervalDataFromTypes(
+  startDate: start,
+  endDate: end,
+  types: [HealthDataType.HEART_RATE],
+  interval: 3600,
+);
+// Each point = average heart rate in that hour
+```
+
+`HEART_RATE` is the average in beats per minute. HealthKit weights each sample by the time it covers, and Health Connect takes the mean of the samples as a whole number. On iOS, percentages such as `BLOOD_OXYGEN` are fractions from 0 to 1.
+
+On Android, `SKIN_TEMPERATURE` is the average temperature delta, the variation from the baseline in degrees Celsius, not the average skin temperature.
+
+### Latest
+
+No interval holds the latest value: `WEIGHT` and `HEIGHT` intervals are averages on both platforms. For the latest value, read data points with a `limit`:
+
+```dart
+List<HealthDataPoint> latest = await health.getHealthDataFromTypes(
+  types: [HealthDataType.WEIGHT],
+  startTime: now.subtract(const Duration(days: 365)),
+  endTime: now,
+  limit: 1,
+);
+```
+
+With `limit: 1`, `getHealthDataFromTypes` returns the newest data point of each type without reading the whole range.
+
+### Minutes
+
+For a sleep type, the value is the number of minutes of the interval that the type's data points cover, with overlapping points counted once. The plugin computes it from the data points that `getHealthDataFromTypes` returns for the type.
+
+A point that began before `startDate` counts with its part after it. On Android, the plugin reads the sleep sessions that began up to 24 hours before `startDate` for this.
+
+On iOS, `MINDFULNESS` is computed the same way from the mindful sessions. On Android, `MINDFULNESS` holds the minutes of the mindfulness sessions and `ACTIVITY_INTENSITY` the intensity minutes, both as Health Connect computes them. For an example, see [Sleep per night](#sleep-per-night).
+
+### App priority list (Android)
+
+On Android, Health Connect keeps a priority list of apps for each data category. The sums of `STEPS`, `DISTANCE_DELTA`, `ACTIVE_ENERGY_BURNED` and `TOTAL_CALORIES_BURNED` count only the apps in the list. Where the data of several apps overlap, they count only the app with the highest priority.
+
+The `ACTIVITY_INTENSITY` minutes count the same way, and so do the `MINDFULNESS` minutes on recent Health Connect versions. Other intervals, such as heart rate averages and the sleep types, combine the data of every app.
+
+An app joins the list when the user grants it a WRITE permission of the category in the Health Connect permission screen, which `requestAuthorization` opens. The user can also add the app in the Health Connect settings. Health Connect may also add apps with data to an empty list on its own.
+
+<Callout type="warning" title="Permissions granted with adb">
+
+Permissions granted with `adb shell pm grant` do not add the app to the priority list. The app's own data is then missing from these sums. It counts once the user grants a WRITE permission in the Health Connect permission screen or adds the app to the list.
+
+</Callout>
+
+## Analyze interval data
+
+### Detect trends
+
+```dart
+Future<HealthTrend> analyzeTrend(List<HealthDataPoint> intervalData) async {
+  if (intervalData.length < 2) {
+    return HealthTrend.insufficient;
+  }
+  
+  final values = intervalData
+      .map((p) => (p.value as NumericHealthValue).numericValue.toDouble())
+      .toList();
+  
+  // Simple linear regression
+  double sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+  
+  for (int i = 0; i < values.length; i++) {
+    sumX += i;
+    sumY += values[i];
+    sumXY += i * values[i];
+    sumX2 += i * i;
+  }
+  
+  final n = values.length;
+  final slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+  
+  if (slope > 0.1) return HealthTrend.increasing;
+  if (slope < -0.1) return HealthTrend.decreasing;
+  return HealthTrend.stable;
+}
+
+enum HealthTrend { increasing, decreasing, stable, insufficient }
+```
+
+The regression treats the points as evenly spaced in time. Intervals without data are left out, so gaps in the data shorten the time axis.
+
+### Find the peak interval
+
+```dart
+HealthDataPoint? findPeakInterval(List<HealthDataPoint> intervalData) {
+  if (intervalData.isEmpty) return null;
+  
+  return intervalData.reduce((a, b) {
+    final aValue = (a.value as NumericHealthValue).numericValue;
+    final bValue = (b.value as NumericHealthValue).numericValue;
+    return aValue > bValue ? a : b;
+  });
+}
+
+// Usage
+final hourlySteps = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 1)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.STEPS],
+  interval: 3600,
+);
+
+final peakHour = findPeakInterval(hourlySteps);
+if (peakHour != null) {
+  print('Most active hour: ${peakHour.dateFrom.hour}:00');
+  print('Steps: ${(peakHour.value as NumericHealthValue).numericValue}');
+}
+```
+
+### Find gaps
+
+```dart
+List<DateTimeRange> findDataGaps(List<HealthDataPoint> intervalData) {
+  if (intervalData.isEmpty) return [];
+
+  final gaps = <DateTimeRange>[];
+
+  for (int i = 0; i < intervalData.length - 1; i++) {
+    final current = intervalData[i].dateTo;
+    final next = intervalData[i + 1].dateFrom;
+
+    // Adjacent intervals touch: a later start means intervals without data
+    if (next.isAfter(current)) {
+      gaps.add(DateTimeRange(start: current, end: next));
+    }
+  }
+
+  return gaps;
+}
+```
+
+Pass the points of one type. The function does not report gaps before the first point or after the last.
+
+### Format for charts
+
+```dart
+class IntervalChartData {
+  final String label;
+  final double value;
+  final DateTime timestamp;
+  
+  IntervalChartData({
+    required this.label,
+    required this.value,
+    required this.timestamp,
+  });
+  
+  static Future<List<IntervalChartData>> fromHealth({
+    required List<HealthDataType> types,
+    required DateTime start,
+    required DateTime end,
+    required int interval,
+  }) async {
+    final data = await health.getHealthIntervalDataFromTypes(
+      startDate: start,
+      endDate: end,
+      types: types,
+      interval: interval,
+    );
+    
+    return data.map((point) {
+      final value = (point.value as NumericHealthValue).numericValue.toDouble();
+      final label = _formatIntervalLabel(point.dateFrom, interval);
+      
+      return IntervalChartData(
+        label: label,
+        value: value,
+        timestamp: point.dateFrom,
+      );
+    }).toList();
+  }
+  
+  static String _formatIntervalLabel(DateTime date, int interval) {
+    if (interval == 86400) {
+      // Daily: "Mon", "Tue", etc.
+      return ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][date.weekday];
+    } else if (interval == 3600) {
+      // Hourly: "14:00", "15:00", etc.
+      return '${date.hour}:00';
+    } else if (interval >= 604800) {
+      // Weekly/monthly: "Jan 1", "Jan 8", etc.
+      return '${_monthName(date.month)} ${date.day}';
+    }
+    return date.toString();
+  }
+  
+  static String _monthName(int month) {
+    return ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month];
+  }
+}
+```
+
+## Performance
+
+### Choose an interval size
+
+| Time range | Interval |
+|------------|----------|
+| Short (under 1 day) | Hourly (3600 s) |
+| Medium (1–30 days) | Daily (86400 s) |
+| Long (over 30 days) | Weekly or monthly |
+
+### Limit memory use
+
+Large ranges with small intervals return many points and can use a lot of memory:
+
+```dart
+// Large ranges with small intervals can use lots of memory
+// ❌ 1-year range with hourly intervals, up to 8,760 points per type
+final tooMany = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 365)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.HEART_RATE],
+  interval: 3600, // Hourly
+);
+
+// ✅ 1-year range with weekly intervals, about 52 points per type
+final reasonable = await health.getHealthIntervalDataFromTypes(
+  startDate: DateTime.now().subtract(Duration(days: 365)),
+  endDate: DateTime.now(),
+  types: [HealthDataType.HEART_RATE],
+  interval: 604800, // Weekly
+);
+```
+
+On Android, the number of intervals does not change the Health Connect cost. Each type costs one call, and a sleep type one call per 500 sleep sessions. For the API quotas, see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- Health Connect computes the sums and averages, and the plugin computes the sleep intervals from sleep sessions. For the time in bed, use `SLEEP_SESSION`: `SLEEP_IN_BED` is iOS only.
+- A type without a Health Connect aggregate, such as `BLOOD_OXYGEN`, returns no data points and no error.
+- Sums of activity types count only the apps in the user's priority list; see [App priority list (Android)](#app-priority-list-android).
+- Interval reads need the type's READ permission, also for the app's own data, and `READ_HEALTH_DATA_IN_BACKGROUND` in the background.
+
+</Tab>
+<Tab value="iOS">
+
+- HealthKit statistics queries sum the cumulative types and average the others. `HEART_RATE` is weighted by the time each sample covers, and percentages are fractions from 0 to 1.
+- The plugin computes the sleep types and `MINDFULNESS` from their samples.
+- A type without intervals throws `invalidArgument`, and a type that the installed iOS does not have throws `notSupported`.
+- HealthKit hides a denied read: the intervals then hold only the samples that the app saved. A type that the app never requested throws `permissionDenied`.
+
+</Tab>
+</Tabs>
+
+## Error handling
+
+`getHealthIntervalDataFromTypes` throws instead of returning an empty list. An empty list means that no interval in the range has data that the app may read. On Android, a type without intervals also returns no data points; see [Aggregation behavior](#aggregation-behavior).
+
+| Exception | When |
+| --- | --- |
+| `HealthException` with `notSupported` | A type is not available on this platform or device, such as `DISTANCE_WALKING_RUNNING` on Android. The plugin throws it before anything is read. |
+| `HealthPlatformException` | Health Connect or HealthKit reports an error. |
+| `UnsupportedError` | Health Connect is not available on the device (Android only). |
+
+With several types, the call fails as a whole and returns no points of the types read before the failing one. These are the main error codes of interval reads:
+
+| Code | Cause |
+| --- | --- |
+| `permissionDenied` | On Android, the app does not have the type's READ permission, which the WRITE permission does not replace, or reads in the background without `READ_HEALTH_DATA_IN_BACKGROUND`. On iOS, the app never requested the type. |
+| `invalidArgument` | On iOS, the type has no intervals, such as `WORKOUT`. |
+| `notSupported` | On iOS, the installed iOS does not have the type, such as `ROWING_SPEED` before iOS 18. |
+| `rateLimitExceeded` | The Health Connect API quota is used up. Retry later. |
+| `unavailable` | Health Connect cannot be reached or is busy, for example while it syncs data. Retry later. |
+| `deviceLocked` | On iOS, the device is locked. Retry once it is unlocked. |
+
+`HealthPlatformException` is both a `HealthException` and a `PlatformException`, so catch it first:
+
+```dart
+try {
+  final points = await health.getHealthIntervalDataFromTypes(
+    startDate: start,
+    endDate: end,
+    types: [HealthDataType.STEPS],
+    interval: 3600,
+  );
+  print('${points.length} intervals with data');
+} on HealthPlatformException catch (e) {
+  if (e.isRetryable) {
+    // For example rateLimitExceeded: try again later
+  } else if (e.errorCode == HealthErrorCode.permissionDenied) {
+    // Ask the user for the READ permission
+  }
+} on HealthException {
+  // For example notSupported: a type this platform or device does not have
+} on UnsupportedError {
+  // Health Connect is not available on this device
+}
+```
+
+For every error code and what it means, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Related
+
+- [Data points](/docs/flutter-plugins/health/reading/basic): individual data points
+- [Step totals](/docs/flutter-plugins/health/reading/steps): optimized step queries
+- [Error handling](/docs/flutter-plugins/health/error-handling): exceptions and error codes
+- [Health Connect limits](/docs/flutter-plugins/health/limits): API quotas and call costs

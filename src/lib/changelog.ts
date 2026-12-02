@@ -1,4 +1,5 @@
 import type { ChangelogEntry } from '@fumadocs/changelog';
+import { unversionedSlugs } from './versions';
 
 export interface ChangelogSource {
   /** pub.dev package name; its version history gives each release's publish date. */
@@ -40,9 +41,12 @@ export interface ChangelogData {
   entries: ChangelogItem[];
 }
 
-/** The changelog key for a page, when the page is a section's `changelog` page. */
+/**
+ * The changelog key for a page, when the page is a section's `changelog` page. Every version of a
+ * versioned section shows the section's changelog.
+ */
 export function changelogKey(slugs: string[]) {
-  const section = slugs.slice(0, -1).join('/');
+  const section = unversionedSlugs(slugs).slice(0, -1).join('/');
   return slugs.at(-1) === 'changelog' && Object.hasOwn(changelogSources, section) ? section : undefined;
 }
 

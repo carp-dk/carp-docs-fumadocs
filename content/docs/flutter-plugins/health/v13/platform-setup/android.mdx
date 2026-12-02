@@ -1,0 +1,172 @@
+---
+title: Android
+description: Set minSdk, extend FlutterFragmentActivity and declare Health Connect in the manifest for the health plugin on Android.
+---
+
+On Android, the plugin uses Google Health Connect, which runs on Android 9 (API level 28) or later. On Android 14 and later, Health Connect is part of Android. On Android 9 to 13, it is an app from Google Play that may be missing or outdated. Check its status at runtime, and open its Google Play page when needed:
+
+```dart
+final status = await health.getHealthConnectSdkStatus();
+if (status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+  await health.installHealthConnect();
+}
+```
+
+With `sdkUnavailable`, Health Connect cannot run on the device, for example on Android 8: hide your health features instead. See [Health Connect](/docs/flutter-plugins/health/v13/health-connect) for the status values and the install flow.
+
+## Set the SDK versions
+
+The plugin requires `minSdk` 26 or later, and Flutter's default, `flutter.minSdkVersion`, is lower. Set it in the app:
+
+```kotlin title="android/app/build.gradle.kts"
+android {
+    defaultConfig {
+        minSdk = flutter.minSdkVersion // [!code --]
+        minSdk = 26 // [!code ++]
+        // ... the other defaultConfig settings
+    }
+}
+```
+
+The plugin's Health Connect client, `androidx.health.connect:connect-client` 1.2.0-alpha02, also requires `compileSdk` 36 or later and Android Gradle plugin 8.9.1 or later. With lower versions, the build fails.
+
+## Extend FlutterFragmentActivity
+
+The plugin opens the Health Connect permission dialog with `registerForActivityResult()`, which needs a `ComponentActivity`. `MainActivity` must therefore extend `FlutterFragmentActivity` instead of `FlutterActivity`:
+
+```kotlin title="android/app/src/main/kotlin/<package_path>/MainActivity.kt"
+import io.flutter.embedding.android.FlutterActivity // [!code --]
+import io.flutter.embedding.android.FlutterFragmentActivity // [!code ++]
+
+class MainActivity : FlutterActivity() // [!code --]
+class MainActivity : FlutterFragmentActivity() // [!code ++]
+```
+
+With `FlutterActivity`, the app crashes at startup with a `ClassCastException`.
+
+## Declare permissions in AndroidManifest.xml
+
+Declare the permissions for the types you read and write. Start from this baseline, taken from the example app, and remove what you do not need:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<!-- android/app/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Only to record workout routes -->
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+
+  <!-- Health Connect permissions (add those you need) -->
+  <uses-permission android:name="android.permission.health.READ_STEPS"/>
+  <uses-permission android:name="android.permission.health.WRITE_STEPS"/>
+  <uses-permission android:name="android.permission.health.READ_WEIGHT"/>
+  <uses-permission android:name="android.permission.health.WRITE_WEIGHT"/>
+  <uses-permission android:name="android.permission.health.READ_HEIGHT"/>
+  <uses-permission android:name="android.permission.health.WRITE_HEIGHT"/>
+  <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
+  <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
+  <uses-permission android:name="android.permission.health.READ_EXERCISE"/>
+  <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>
+  <uses-permission android:name="android.permission.health.READ_SLEEP"/>
+  <uses-permission android:name="android.permission.health.WRITE_SLEEP"/>
+  <uses-permission android:name="android.permission.health.READ_SPEED"/>
+  <uses-permission android:name="android.permission.health.WRITE_SPEED"/>
+  <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
+  <uses-permission android:name="android.permission.health.WRITE_DISTANCE"/>
+  <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+  <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED"/>
+  <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED"/>
+  <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED"/>
+  <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE"/>
+  <uses-permission android:name="android.permission.health.WRITE_BLOOD_GLUCOSE"/>
+  <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE"/>
+  <uses-permission android:name="android.permission.health.WRITE_BLOOD_PRESSURE"/>
+  <uses-permission android:name="android.permission.health.READ_BODY_FAT"/>
+  <uses-permission android:name="android.permission.health.WRITE_BODY_FAT"/>
+  <uses-permission android:name="android.permission.health.READ_BODY_TEMPERATURE"/>
+  <uses-permission android:name="android.permission.health.WRITE_BODY_TEMPERATURE"/>
+  <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION"/>
+  <uses-permission android:name="android.permission.health.WRITE_OXYGEN_SATURATION"/>
+  <uses-permission android:name="android.permission.health.READ_HYDRATION"/>
+  <uses-permission android:name="android.permission.health.WRITE_HYDRATION"/>
+  <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE"/>
+  <uses-permission android:name="android.permission.health.WRITE_RESTING_HEART_RATE"/>
+  <uses-permission android:name="android.permission.health.READ_FLOORS_CLIMBED"/>
+  <uses-permission android:name="android.permission.health.WRITE_FLOORS_CLIMBED"/>
+  <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE"/>
+  <uses-permission android:name="android.permission.health.WRITE_BASAL_METABOLIC_RATE"/>
+  <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE"/>
+  <uses-permission android:name="android.permission.health.WRITE_RESPIRATORY_RATE"/>
+  <uses-permission android:name="android.permission.health.READ_NUTRITION"/>
+  <uses-permission android:name="android.permission.health.WRITE_NUTRITION"/>
+  <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY"/>
+  <uses-permission android:name="android.permission.health.WRITE_HEART_RATE_VARIABILITY"/>
+  <uses-permission android:name="android.permission.health.READ_MENSTRUATION"/>
+  <uses-permission android:name="android.permission.health.WRITE_MENSTRUATION"/>
+  <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS"/>
+  <uses-permission android:name="android.permission.health.WRITE_LEAN_BODY_MASS"/>
+
+  <!-- Historic and background reading (optional) -->
+  <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY"/>
+  <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
+</manifest>
+```
+
+Also declare Health Connect in the `<queries>` element of the manifest. Without it, Android 11 to 13 hide the Health Connect app from your app, and `getHealthConnectSdkStatus()` returns `sdkUnavailableProviderUpdateRequired` even when the app is installed:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<queries>
+  <!-- ... the existing PROCESS_TEXT intent -->
+  <package android:name="com.google.android.apps.healthdata" /> <!-- [!code ++] -->
+  <intent> <!-- [!code ++] -->
+    <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /> <!-- [!code ++] -->
+  </intent> <!-- [!code ++] -->
+</queries>
+```
+
+The Health Connect permission screen links to your app's privacy policy. It opens your app through an intent filter on Android 13 and lower, and through an activity alias on Android 14 and later. Add the intent filter inside the `<activity>` element of `.MainActivity`:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<intent-filter>
+  <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+</intent-filter>
+```
+
+Add the activity alias inside `<application>`:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<activity-alias
+  android:name="ViewPermissionUsageActivity"
+  android:exported="true"
+  android:targetActivity=".MainActivity"
+  android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+    <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+  </intent-filter>
+</activity-alias>
+```
+
+Both open `MainActivity`, so it must show your privacy policy, or lead to it, when it opens this way. The alias is required: on Android 14 and later, Health Connect closes its permission screen at once for an app without it and grants nothing, so `requestAuthorization()` returns `false`.
+
+## Request runtime permissions
+
+The plugin needs only the Health Connect permissions: it never requests or checks `ACTIVITY_RECOGNITION` or a location permission. Your app needs a location permission only to record workout routes, because it collects the locations itself. Before it records a route, request `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` at runtime, for example with [`permission_handler`](https://pub.dev/packages/permission_handler):
+
+```dart
+import 'package:permission_handler/permission_handler.dart';
+
+await Permission.location.request();
+```
+
+See [Android runtime permissions](/docs/flutter-plugins/health/v13/permissions#android-runtime-permissions) for the complete flow.
+
+## Enable history and background access
+
+The optional `READ_HEALTH_DATA_HISTORY` and `READ_HEALTH_DATA_IN_BACKGROUND` permissions in the manifest above cover historic and background reading. On devices that support these capabilities, detect and request them with:
+
+| Capability | Check support | Request access |
+| --- | --- | --- |
+| Historical data | `isHealthDataHistoryAvailable()` | `requestHealthDataHistoryAuthorization()` |
+| Background reading | `isHealthDataInBackgroundAvailable()` | `requestHealthDataInBackgroundAuthorization()` |
+
+See [Historical data access](/docs/flutter-plugins/health/v13/health-connect#historical-data-access) and [Background data access](/docs/flutter-plugins/health/v13/health-connect#background-data-access) for examples.

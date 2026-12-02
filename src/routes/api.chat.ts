@@ -12,6 +12,7 @@ import {
 } from 'ai';
 import { z } from 'zod';
 import { source } from '@/lib/source';
+import { isOlderVersion } from '@/lib/versions';
 import { backendApiMarkdown } from '@/lib/backend-api-markdown';
 import { Document, type DocumentData } from 'flexsearch';
 import { ChatUIMessage, SearchTool } from '../components/ai/search';
@@ -35,8 +36,9 @@ async function createSearchServer() {
     },
   });
 
+  // Ask AI answers from the latest version of each versioned section.
   const docs = await chunkedAll(
-    source.getPages().map(async (page) => {
+    source.getPages().filter(page => !isOlderVersion(page.path)).map(async (page) => {
       return {
         title: page.data.title,
         description: page.data.description,

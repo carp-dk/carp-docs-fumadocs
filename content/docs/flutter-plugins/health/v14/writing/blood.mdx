@@ -1,0 +1,343 @@
+---
+title: Blood pressure and oxygen
+description: Write blood pressure readings with writeBloodPressure and blood oxygen saturation with writeBloodOxygen.
+---
+
+Blood pressure and blood oxygen have dedicated write methods. Write heart rate and other numeric vitals with [`writeHealthData`](/docs/flutter-plugins/health/writing/basic).
+
+## Blood pressure
+
+`writeBloodPressure` writes systolic and diastolic readings together.
+
+```dart
+Future<bool> writeBloodPressure({
+  required int systolic,
+  required int diastolic,
+  required DateTime startTime,
+  String? clientRecordId,
+  double? clientRecordVersion,
+  DateTime? endTime,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `systolic` | `int` | Yes | — | Systolic pressure (mmHg) |
+| `diastolic` | `int` | Yes | — | Diastolic pressure (mmHg) |
+| `startTime` | `DateTime` | Yes | — | Measurement time |
+| `clientRecordId` | `String` | No | — | Your ID for the reading (Android only). Used only together with `clientRecordVersion`. |
+| `clientRecordVersion` | `double` | No | — | The version of the reading with `clientRecordId` (Android only). |
+| `endTime` | `DateTime` | No | `startTime` | The end of the measurement (iOS only). Android saves the reading at `startTime`. |
+| `recordingMethod` | `RecordingMethod` | No | `RecordingMethod.automatic` | How the reading was recorded. On iOS, only `manual` and `automatic` are allowed. |
+
+`writeBloodPressure` returns `true` when the platform saves the reading, and `false` when it does not, for example without WRITE permission. Reads return a reading as two data points, `BLOOD_PRESSURE_SYSTOLIC` and `BLOOD_PRESSURE_DIASTOLIC`.
+
+### Write a reading
+
+```dart
+// Normal blood pressure reading
+await health.writeBloodPressure(
+  systolic: 120,
+  diastolic: 80,
+  startTime: DateTime.now(),
+);
+
+// Hypertension stage 1 reading
+await health.writeBloodPressure(
+  systolic: 135,
+  diastolic: 85,
+  startTime: DateTime.now(),
+);
+```
+
+### Categorize readings
+
+```dart
+enum BPCategory {
+  normal,        // <120 and <80
+  elevated,      // 120-129 and <80
+  hypertension1, // 130-139 or 80-89
+  hypertension2, // 140-179 or 90-119
+  crisis,        // ≥180 or ≥120
+}
+
+BPCategory categorizeBloodPressure(int systolic, int diastolic) {
+  if (systolic >= 180 || diastolic >= 120) {
+    return BPCategory.crisis;
+  } else if (systolic >= 140 || diastolic >= 90) {
+    return BPCategory.hypertension2;
+  } else if (systolic >= 130 || diastolic >= 80) {
+    return BPCategory.hypertension1;
+  } else if (systolic >= 120) {
+    return BPCategory.elevated;
+  }
+  return BPCategory.normal;
+}
+
+// Usage with categorization
+Future<void> logBloodPressure(int sys, int dia) async {
+  final category = categorizeBloodPressure(sys, dia);
+  print('BP: $sys/$dia - ${category.name}');
+  
+  await health.writeBloodPressure(
+    systolic: sys,
+    diastolic: dia,
+    startTime: DateTime.now(),
+  );
+}
+```
+
+### Validate readings
+
+```dart
+class BloodPressureTracker {
+  final Health health;
+  
+  BloodPressureTracker(this.health);
+  
+  Future<bool> logReading({
+    required int systolic,
+    required int diastolic,
+    DateTime? measurementTime,
+  }) async {
+    // Validate readings
+    if (!_isValidReading(systolic, diastolic)) {
+      print('Invalid BP reading');
+      return false;
+    }
+    
+    return await health.writeBloodPressure(
+      systolic: systolic,
+      diastolic: diastolic,
+      startTime: measurementTime ?? DateTime.now(),
+    );
+  }
+  
+  bool _isValidReading(int systolic, int diastolic) {
+    return systolic >= 70 && systolic <= 250 &&
+           diastolic >= 40 && diastolic <= 150 &&
+           systolic > diastolic;
+  }
+}
+
+// Usage
+final tracker = BloodPressureTracker(health);
+await tracker.logReading(systolic: 120, diastolic: 80);
+```
+
+## Blood oxygen
+
+`writeBloodOxygen` writes blood oxygen saturation (SpO2).
+
+```dart
+Future<bool> writeBloodOxygen({
+  required double saturation,
+  required DateTime startTime,
+  DateTime? endTime,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+})
+```
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `saturation` | `double` | Yes | — | Oxygen saturation: a percentage from 0 to 100 on Android, and a fraction from 0 to 1 on iOS, where 0.98 is 98%. |
+| `startTime` | `DateTime` | Yes | — | Measurement time |
+| `endTime` | `DateTime` | No | `startTime` | The end of the measurement (iOS only). Android saves the reading at `startTime`. |
+| `recordingMethod` | `RecordingMethod` | No | `RecordingMethod.automatic` | How the reading was recorded. On iOS, only `manual` and `automatic` are allowed. |
+
+`writeBloodOxygen` returns `true` when the platform saves the reading, and `false` when it does not, for example when Health Connect rejects the value. On iOS, it writes `BLOOD_OXYGEN` with `writeHealthData`, so it also throws what `writeHealthData` throws there.
+
+### Write a reading
+
+HealthKit stores the saturation as a fraction, so pass `0.98` for 98% on iOS:
+
+```dart
+// Normal oxygen saturation, 98%
+await health.writeBloodOxygen(
+  saturation: Platform.isIOS ? 0.98 : 98,
+  startTime: DateTime.now(),
+);
+
+// Lower saturation, 92%
+await health.writeBloodOxygen(
+  saturation: Platform.isIOS ? 0.92 : 92,
+  startTime: DateTime.now(),
+);
+```
+
+### Interpret oxygen levels
+
+```dart
+String interpretSpO2(double saturation) {
+  if (saturation >= 95) {
+    return 'Normal';
+  } else if (saturation >= 90) {
+    return 'Mildly Low';
+  } else if (saturation >= 85) {
+    return 'Moderately Low';
+  } else {
+    return 'Severely Low';
+  }
+}
+
+// Usage
+Future<void> logOxygenLevel(double saturation) async {
+  final interpretation = interpretSpO2(saturation);
+  print('SpO2: $saturation% - $interpretation');
+  
+  if (saturation < 90) {
+    print('⚠️ Low oxygen - consider medical attention');
+  }
+  
+  await health.writeBloodOxygen(
+    saturation: Platform.isIOS ? saturation / 100 : saturation, // fraction on iOS
+    startTime: DateTime.now(),
+  );
+}
+```
+
+### Validate readings
+
+```dart
+class BloodOxygenTracker {
+  final Health health;
+  
+  BloodOxygenTracker(this.health);
+  
+  Future<bool> logReading({
+    required double saturation,
+    DateTime? measurementTime,
+  }) async {
+    // Validate saturation
+    if (saturation < 0 || saturation > 100) {
+      print('Invalid SpO2: must be between 0-100%');
+      return false;
+    }
+    
+    return await health.writeBloodOxygen(
+      saturation: Platform.isIOS ? saturation / 100 : saturation, // fraction on iOS
+      startTime: measurementTime ?? DateTime.now(),
+    );
+  }
+}
+
+// Usage
+final tracker = BloodOxygenTracker(health);
+await tracker.logReading(saturation: 98.0);
+```
+
+## Write a full set of vital signs
+
+This example writes blood pressure, heart rate and blood oxygen with the same timestamp:
+
+```dart
+class CardiovascularMonitor {
+  final Health health;
+  
+  CardiovascularMonitor(this.health);
+  
+  Future<void> logVitalSigns({
+    required int systolic,
+    required int diastolic,
+    required double heartRate,
+    required double spO2,
+  }) async {
+    final now = DateTime.now();
+    
+    // Blood pressure
+    await health.writeBloodPressure(
+      systolic: systolic,
+      diastolic: diastolic,
+      startTime: now,
+    );
+    
+    // Heart rate
+    await health.writeHealthData(
+      value: heartRate,
+      type: HealthDataType.HEART_RATE,
+      startTime: now,
+    );
+    
+    // Blood oxygen
+    await health.writeBloodOxygen(
+      saturation: Platform.isIOS ? spO2 / 100 : spO2, // fraction on iOS
+      startTime: now,
+    );
+    
+    print('Vital signs logged:');
+    print('  BP: $systolic/$diastolic mmHg');
+    print('  HR: $heartRate bpm');
+    print('  SpO2: $spO2%');
+  }
+}
+
+// Usage
+final monitor = CardiovascularMonitor(health);
+await monitor.logVitalSigns(
+  systolic: 120,
+  diastolic: 80,
+  heartRate: 72,
+  spO2: 98,
+);
+```
+
+## Permissions
+
+Request WRITE permission for every type you write. Blood pressure uses two data types, `BLOOD_PRESSURE_SYSTOLIC` and `BLOOD_PRESSURE_DIASTOLIC`, so request both:
+
+```dart
+// Request cardiovascular permissions
+final types = [
+  HealthDataType.BLOOD_PRESSURE_SYSTOLIC,
+  HealthDataType.BLOOD_PRESSURE_DIASTOLIC,
+  HealthDataType.BLOOD_OXYGEN,
+  HealthDataType.HEART_RATE,
+];
+
+final granted = await health.requestAuthorization(
+  types,
+  permissions: List.filled(types.length, HealthDataAccess.WRITE),
+);
+```
+
+On Android, also declare `android.permission.health.WRITE_BLOOD_PRESSURE`, `WRITE_OXYGEN_SATURATION` and `WRITE_HEART_RATE` in `android/app/src/main/AndroidManifest.xml`; see [Android](/docs/flutter-plugins/health/platform-setup/android).
+
+## Error handling
+
+Both methods throw, before anything is saved, when the write cannot be made:
+
+| Exception | Thrown when |
+| --- | --- |
+| `ArgumentError` | `endTime` is before `startTime`, or on iOS, `recordingMethod` is `active` or `unknown`. |
+| `UnsupportedError` | Health Connect is not available on the Android device. The message says why. |
+| `PlatformException` | On iOS, HealthKit does not accept the time range, for example one that ends in the year 4001 or later. Its `code` is `INVALID_ARGUMENT`. |
+
+On Android, both methods return `false` instead when Health Connect rejects the reading or the insert fails. Writes throw a plain `PlatformException`, not a `HealthPlatformException`; import `package:flutter/services.dart` to catch it. For the error model, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- Blood pressure is one Health Connect record at `startTime`; `endTime` is ignored.
+- Blood oxygen goes from 0 to 100 and is saved at `startTime`.
+- `clientRecordId` and `clientRecordVersion` apply to blood pressure only.
+- Since 14.0.0, `RecordingMethod.manual` and `RecordingMethod.active` are stored correctly; 13.x swapped them.
+
+</Tab>
+<Tab value="iOS">
+
+- Blood pressure is a correlation of a systolic and a diastolic sample, both from `startTime` to `endTime`.
+- Writing blood pressure needs WRITE access to both `BLOOD_PRESSURE_SYSTOLIC` and `BLOOD_PRESSURE_DIASTOLIC`.
+- Blood oxygen is a fraction: 0.98 is 98%.
+- `clientRecordId` and `clientRecordVersion` are ignored.
+
+</Tab>
+</Tabs>
+
+## Related
+
+- [Numeric data](/docs/flutter-plugins/health/writing/basic): general health data
+- [Data points](/docs/flutter-plugins/health/reading/basic): read cardiovascular data
+- [Data types](/docs/flutter-plugins/health/data-types): available health metrics

@@ -17,7 +17,8 @@ export const Route = createFileRoute('/og/docs/$')({
           title: page.data.title ?? appName,
           description: page.data.description,
           // Endpoint names like "Get all" repeat across the Backend API groups, so the card names the group.
-          section: section && !section.isOverview ? page.type === 'openapi' && section.group ? `${section.name} · ${section.group}` : section.name : undefined,
+          // An older version's overview names its version ("Health 13.x").
+          section: section && (!section.isOverview || section.olderVersion) ? page.type === 'openapi' && section.group ? `${section.name} · ${section.group}` : section.name : undefined,
           site: appName,
           domain: new URL(siteUrl).host,
         });

@@ -4,11 +4,13 @@ import { M3eToc } from '@m3e/react/toc';
 import { M3eCard } from '@m3e/react/card';
 import { M3eExpansionPanel } from '@m3e/react/expansion-panel';
 import { usePathname } from 'fumadocs-core/framework';
+import Link from 'fumadocs-core/link';
 import type { TOCItemType } from 'fumadocs-core/toc';
-import type { ComponentProps } from 'react';
+import { use, type ComponentProps } from 'react';
 import { ArrowLeftIcon, ArrowRightIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/cn';
-import { flattenPages, useDocsTree } from './tree-context';
+import { Banner } from './mdx/documentation';
+import { OlderVersionContext, flattenPages, useDocsTree } from './tree-context';
 import { useAppLink } from './link';
 import { PageTOCContext } from './page-context';
 
@@ -22,6 +24,7 @@ export function DocsPage({ toc = [], full = false, children, className, ...props
     <PageTOCContext value={toc}><div className="docs-page-grid" data-full={full || undefined}>
       {toc.length > 0 && <M3eExpansionPanel className="docs-mobile-toc"><span slot="header">On this page</span><M3eToc key={tocKey} htmlFor="docs-scroll" maxDepth={6} /></M3eExpansionPanel>}
       <article id="docs-article" tabIndex={-1} {...props} className={cn('docs-article', className)}>
+        <OlderVersionNotice />
         {children}
         <Footer />
       </article>
@@ -40,6 +43,16 @@ export function DocsDescription(props: ComponentProps<'p'>) {
 
 export function DocsBody(props: ComponentProps<'div'>) {
   return <div {...props} className={cn('prose m3-prose', props.className)} />;
+}
+
+// In an older version of a versioned section, every page says so and links the same page in the
+// latest version, or that version's overview when the page has no counterpart there.
+function OlderVersionNotice() {
+  const older = use(OlderVersionContext);
+  if (!older) return null;
+  return <Banner icon="History" className="docs-version-notice">
+    <p>You are reading the docs for {older.section && <>{older.section} </>}{older.version.title}, an older version. <Link href={older.latest.url}>Go to {older.latest.title}</Link>, the latest version.</p>
+  </Banner>;
 }
 
 function Footer() {

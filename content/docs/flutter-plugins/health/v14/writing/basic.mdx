@@ -1,0 +1,435 @@
+---
+title: Numeric data
+description: Write a single numeric value, such as a weight, heart rate or step count, with writeHealthData or writeHealthDataUUID.
+---
+
+`writeHealthData` writes a single numeric value of a given type, and `writeHealthDataUUID` writes one and returns the new record's UUID. Request WRITE permission for the type first; see [Request write permission](/docs/flutter-plugins/health/writing#request-write-permission).
+
+## Signature
+
+```dart
+Future<bool> writeHealthData({
+  required double value,
+  HealthDataUnit? unit,
+  required HealthDataType type,
+  required DateTime startTime,
+  String? clientRecordId,
+  double? clientRecordVersion,
+  DateTime? endTime,
+  RecordingMethod recordingMethod = RecordingMethod.automatic,
+})
+
+Future<String?> writeHealthDataUUID({
+  // ... the same parameters as writeHealthData
+})
+```
+
+Both methods take these parameters:
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `value` | `double` | Yes | — | The value, in the type's default unit or, on iOS, in `unit`. Ignored for sleep, headache and `MINDFULNESS` types. |
+| `unit` | `HealthDataUnit` | No | The type's default unit | The unit of `value` (iOS only). Android always uses the type's default unit. |
+| `type` | `HealthDataType` | Yes | — | The data type to write. |
+| `startTime` | `DateTime` | Yes | — | When the measurement starts. |
+| `clientRecordId` | `String` | No | — | Your ID for the record (Android only). Used only together with `clientRecordVersion`. |
+| `clientRecordVersion` | `double` | No | — | The version of the record with `clientRecordId` (Android only). Health Connect stores it as a whole number. |
+| `endTime` | `DateTime` | No | `startTime` | When the measurement ends. It must not be before `startTime`. |
+| `recordingMethod` | `RecordingMethod` | No | `RecordingMethod.automatic` | How the data was recorded. On iOS, only `manual` and `automatic` are allowed. |
+
+For the default unit of each type, see [Data types](/docs/flutter-plugins/health/data-types).
+
+## Return value
+
+- `writeHealthData` returns `true` when the platform saves the value, and `false` when it does not.
+- `writeHealthDataUUID` returns the UUID of the new record, or an empty string where `writeHealthData` returns `false`. Pass the UUID to `getHealthDataByUUID` to read the record, or to `deleteByUUID` to delete it.
+
+The platform does not save the value when:
+
+- the app has no WRITE permission for the type;
+- on Android, Health Connect rejects the value, for example 0 steps or a `VO2_MAX` outside 0 to 100;
+- on Android, the app has used up its Health Connect write quota;
+- on Android, the type is `BLOOD_PRESSURE_SYSTOLIC`, `BLOOD_PRESSURE_DIASTOLIC`, `NUTRITION` or `BODY_MASS_INDEX`, which `writeHealthData` does not write there;
+- the type is `WORKOUT_ROUTE`, or on iOS `NUTRITION`, `AUDIOGRAM`, `GENDER`, `BIRTH_DATE` or `BLOOD_TYPE`, which `writeHealthData` does not write either;
+- on iOS, the device's iOS version does not have the type or the unit, for example `WORKOUT_EFFORT_SCORE` before iOS 18.
+
+An invalid call throws instead; see [Error handling](#error-handling).
+
+## Supported data types
+
+Write each value in its type's default unit. For all types and their units, see [Data types](/docs/flutter-plugins/health/data-types).
+
+### Body measurements
+
+```dart
+// Weight
+await health.writeHealthData(
+  value: 70.5, // kg
+  type: HealthDataType.WEIGHT,
+  startTime: DateTime.now(),
+);
+
+// Height
+await health.writeHealthData(
+  value: 1.75, // m
+  type: HealthDataType.HEIGHT,
+  startTime: DateTime.now(),
+);
+
+// Body Fat Percentage
+await health.writeHealthData(
+  value: Platform.isIOS ? 0.185 : 18.5, // 18.5%
+  type: HealthDataType.BODY_FAT_PERCENTAGE,
+  startTime: DateTime.now(),
+);
+
+// BMI (iOS only)
+await health.writeHealthData(
+  value: 23.0,
+  type: HealthDataType.BODY_MASS_INDEX,
+  startTime: DateTime.now(),
+);
+```
+
+On Android, percentages such as `BODY_FAT_PERCENTAGE` go from 0 to 100. On iOS they are fractions, so 18.5% is `0.185`. Health Connect has no BMI type: on Android, the plugin computes BMI from weight and height when it reads, and `writeHealthData` returns `false` for `BODY_MASS_INDEX`.
+
+### Vital signs
+
+```dart
+// Heart Rate
+await health.writeHealthData(
+  value: 72.0,
+  type: HealthDataType.HEART_RATE,
+  startTime: DateTime.now(),
+);
+
+// Resting Heart Rate
+await health.writeHealthData(
+  value: 60.0,
+  type: HealthDataType.RESTING_HEART_RATE,
+  startTime: DateTime.now(),
+);
+
+// Body Temperature
+await health.writeHealthData(
+  value: 36.8,
+  type: HealthDataType.BODY_TEMPERATURE,
+  startTime: DateTime.now(),
+);
+
+// Respiratory Rate
+await health.writeHealthData(
+  value: 16.0,
+  type: HealthDataType.RESPIRATORY_RATE,
+  startTime: DateTime.now(),
+);
+```
+
+### Blood metrics
+
+```dart
+// Blood Glucose
+await health.writeHealthData(
+  value: 95.0, // mg/dL
+  type: HealthDataType.BLOOD_GLUCOSE,
+  startTime: DateTime.now(),
+);
+
+// Electrodermal activity (iOS only)
+await health.writeHealthData(
+  value: 0.000005, // siemens
+  type: HealthDataType.ELECTRODERMAL_ACTIVITY,
+  startTime: DateTime.now(),
+);
+```
+
+For blood pressure and blood oxygen, use the dedicated methods in [Blood pressure and oxygen](/docs/flutter-plugins/health/writing/blood).
+
+### Activity metrics
+
+Activity metrics cover a duration, so pass both `startTime` and `endTime`. On Android, these types must end after they start, or the write throws a `PlatformException` with code `INVALID_ARGUMENT`:
+
+```dart
+// Steps
+await health.writeHealthData(
+  value: 1000.0,
+  type: HealthDataType.STEPS,
+  startTime: DateTime.now().subtract(Duration(hours: 1)),
+  endTime: DateTime.now(),
+);
+
+// Distance: DISTANCE_DELTA on Android, one type per activity on iOS
+await health.writeHealthData(
+  value: 2500.0, // meters
+  type: Platform.isIOS
+      ? HealthDataType.DISTANCE_WALKING_RUNNING
+      : HealthDataType.DISTANCE_DELTA,
+  startTime: DateTime.now().subtract(Duration(hours: 1)),
+  endTime: DateTime.now(),
+);
+
+// Active Energy Burned
+await health.writeHealthData(
+  value: 150.0, // kcal
+  type: HealthDataType.ACTIVE_ENERGY_BURNED,
+  startTime: DateTime.now().subtract(Duration(hours: 1)),
+  endTime: DateTime.now(),
+);
+
+// Flights Climbed
+await health.writeHealthData(
+  value: 5.0,
+  type: HealthDataType.FLIGHTS_CLIMBED,
+  startTime: DateTime.now().subtract(Duration(hours: 1)),
+  endTime: DateTime.now(),
+);
+```
+
+`DISTANCE_DELTA` and `TOTAL_CALORIES_BURNED` are Android only: on iOS, writing them throws a `HealthException` with `HealthErrorCode.notSupported`. On iOS, write energy as `ACTIVE_ENERGY_BURNED` and `BASAL_ENERGY_BURNED`, and distance as `DISTANCE_WALKING_RUNNING`, `DISTANCE_CYCLING`, `DISTANCE_SWIMMING` or another distance type.
+
+### Fitness metrics
+
+```dart
+// VO2 max
+await health.writeHealthData(
+  value: 42.5, // mL/(kg·min)
+  type: HealthDataType.VO2_MAX,
+  startTime: DateTime.now(),
+);
+```
+
+On Android, Health Connect accepts a `VO2_MAX` from 0 to 100, and the write returns `false` for other values. The app also needs the `WRITE_VO2_MAX` permission in its manifest.
+
+### Sleep and mindfulness
+
+For sleep and headache types, `writeHealthData` ignores `value` and sets the value from the type. It ignores a `MINDFULNESS` value too: the session lasts from `startTime` to `endTime`.
+
+On Android, each sleep value written with `writeHealthData` is a sleep session of its own. A night written stage by stage therefore shows up as many sessions. To write a night with its stages, see [Sleep sessions](/docs/flutter-plugins/health/writing/sleep).
+
+A `MINDFULNESS` value is a session of type `UNKNOWN`, without a title or notes. To write a session with its type, title and notes, see [Mindfulness sessions](/docs/flutter-plugins/health/writing/mindfulness).
+
+## Set a client record ID (Android)
+
+On Android, `clientRecordId` and `clientRecordVersion` give a record an ID of your own. A later write with the same ID replaces the record if its version is higher, and adds no copy otherwise. The plugin sets the ID only together with a version, and iOS ignores both:
+
+```dart
+await health.writeHealthData(
+  value: 200, // kcal
+  type: HealthDataType.ACTIVE_ENERGY_BURNED,
+  startTime: start,
+  endTime: end,
+  clientRecordId: 'energy-42',
+  clientRecordVersion: 1,
+);
+```
+
+To delete the record by its ID, call `deleteByClientRecordId` with its type; see [Deleting data](/docs/flutter-plugins/health/deleting).
+
+## Set a time range
+
+For duration-based measurements, pass the start and end of the period:
+
+```dart
+// Steps during a specific hour
+await health.writeHealthData(
+  value: 1500.0,
+  type: HealthDataType.STEPS,
+  startTime: DateTime(2024, 1, 15, 14, 0), // 2:00 PM
+  endTime: DateTime(2024, 1, 15, 15, 0),   // 3:00 PM
+);
+
+// Calories burned during workout
+await health.writeHealthData(
+  value: 250.0,
+  type: HealthDataType.ACTIVE_ENERGY_BURNED,
+  startTime: start,
+  endTime: end,
+);
+```
+
+## Set the recording method
+
+`recordingMethod` says how the data was recorded: `RecordingMethod.automatic` (default), `manual`, `active` or `unknown`. On iOS, only `manual` and `automatic` are allowed, and HealthKit stores whether the user entered the value. On Android, Health Connect stores the recording method itself:
+
+```dart
+await health.writeHealthData(
+  value: 70.5,
+  type: HealthDataType.WEIGHT,
+  startTime: time,
+  recordingMethod: RecordingMethod.manual, // entered by the user
+);
+```
+
+Reads can leave out data by its recording method; see [Data points](/docs/flutter-plugins/health/reading/basic). On Android, 14.0.0 fixes writes that stored `manual` as actively recorded and `active` as manual entry. Records written with 13.x keep the swapped method.
+
+## Get the record UUID
+
+`writeHealthDataUUID` returns the UUID of the new record, or an empty string when the platform does not save the value. Check it before you use it:
+
+```dart
+final uuid = await health.writeHealthDataUUID(
+  value: 2130,
+  type: HealthDataType.STEPS,
+  startTime: start,
+  endTime: end,
+);
+
+if (uuid != null && uuid.isNotEmpty) {
+  // Read the record back, or delete it later with deleteByUUID
+  final point = await health.getHealthDataByUUID(
+    uuid: uuid,
+    type: HealthDataType.STEPS,
+  );
+}
+```
+
+`getHealthDataByUUID` and `deleteByUUID` take the type with the UUID. `getHealthDataByUUID` returns the app's own records even without READ permission, so the app can read back what it wrote.
+
+## Example: weight tracker
+
+This class checks WRITE permission, requests it if needed and then writes the weight:
+
+```dart
+class WeightTracker {
+  final Health health;
+  
+  WeightTracker(this.health);
+  
+  Future<bool> saveWeight({
+    required double weightKg,
+    DateTime? measurementTime,
+  }) async {
+    // Request permission if needed
+    final hasPermission = await health.hasPermissions(
+      [HealthDataType.WEIGHT],
+      permissions: [HealthDataAccess.WRITE],
+    );
+    
+    if (hasPermission != true) {
+      final granted = await health.requestAuthorization(
+        [HealthDataType.WEIGHT],
+        permissions: [HealthDataAccess.WRITE],
+      );
+      
+      if (!granted) {
+        return false;
+      }
+    }
+    
+    // Write the weight
+    return await health.writeHealthData(
+      value: weightKg,
+      type: HealthDataType.WEIGHT,
+      startTime: measurementTime ?? DateTime.now(),
+    );
+  }
+}
+
+// Usage
+final tracker = WeightTracker(health);
+final success = await tracker.saveWeight(weightKg: 70.5);
+
+if (success) {
+  print('Weight saved!');
+} else {
+  print('Failed to save weight');
+}
+```
+
+## Validate before writing
+
+Validate values in your app before you write them:
+
+```dart
+Future<bool> writeValidatedWeight(double weightKg) async {
+  // Validate weight range
+  if (weightKg < 20 || weightKg > 300) {
+    print('Invalid weight: $weightKg kg');
+    return false;
+  }
+  
+  final now = DateTime.now();
+  
+  return await health.writeHealthData(
+    value: weightKg,
+    type: HealthDataType.WEIGHT,
+    startTime: now,
+  );
+}
+```
+
+## Error handling
+
+`writeHealthData` and `writeHealthDataUUID` throw, before anything is saved, when the write cannot be made:
+
+| Exception | Thrown when |
+| --- | --- |
+| `ArgumentError` | `endTime` is before `startTime`, `type` has a write method of its own or is read-only, or on iOS, `recordingMethod` is `active` or `unknown`. |
+| `HealthException` | The platform or device does not have `type`. Its `errorCode` is `HealthErrorCode.notSupported`. |
+| `UnsupportedError` | Health Connect is not available on the Android device. The message says why. |
+| `PlatformException` | The platform does not accept the value. Its `code` is `INVALID_ARGUMENT`. |
+
+The cases in detail:
+
+- **Write method of its own:** `WORKOUT`, `ACTIVITY_INTENSITY` and `SEXUAL_ACTIVITY`, and on iOS `INSULIN_DELIVERY` and `MENSTRUATION_FLOW`. Write them with the methods in the [Write methods](/docs/flutter-plugins/health/writing#write-methods) table.
+- **Read-only:** `POWER` and `CYCLING_CADENCE`, and on iOS the 14 types that HealthKit lets apps only read; see [Constraints and errors](/docs/flutter-plugins/health/writing#constraints-and-errors).
+- **Not supported:** a type that the platform does not have, such as `DISTANCE_DELTA` or `TOTAL_CALORIES_BURNED` on iOS and `ELECTRODERMAL_ACTIVITY` on Android. On iOS, also `SLEEP_UNKNOWN`: HealthKit has no unknown sleep value. On Android, also `MINDFULNESS` and `SKIN_TEMPERATURE` where the device's Health Connect does not have them.
+- **Not accepted on Android:** a value that does not end after it starts, of a type that Health Connect stores with a duration. A value without `endTime` ends when it starts. These types are `STEPS`, `DISTANCE_DELTA`, `ACTIVE_ENERGY_BURNED`, `TOTAL_CALORIES_BURNED`, `WATER`, `FLIGHTS_CLIMBED`, `SKIN_TEMPERATURE`, `MINDFULNESS` and the sleep types.
+- **Not accepted on iOS:** a `unit` that the type cannot use, or a category value that the type does not have. Also a `WORKOUT_EFFORT_SCORE` or `ESTIMATED_WORKOUT_EFFORT_SCORE` outside 0 to 10, and a sample that ends in the year 4001 or later. A sample must not last longer than HealthKit allows for its type, which is 4 days for most types. `ENVIRONMENTAL_AUDIO_EXPOSURE` and `HEADPHONE_AUDIO_EXPOSURE` samples must end after they start.
+
+Writes throw a plain `PlatformException`, not a `HealthPlatformException`; import `package:flutter/services.dart` to catch it. For the error model, see [Error handling](/docs/flutter-plugins/health/error-handling).
+
+```dart
+Future<void> saveHealthMetric(double value, HealthDataType type) async {
+  try {
+    final success = await health.writeHealthData(
+      value: value,
+      type: type,
+      startTime: DateTime.now(),
+    );
+    
+    if (success) {
+      print('✓ ${type.name} saved');
+    } else {
+      print('✗ Failed to save ${type.name}');
+      print('  Check permissions or platform availability');
+    }
+  } on HealthException catch (e) {
+    // For example HealthErrorCode.notSupported: not on this platform or device
+    print('✗ ${type.name}: ${e.errorCode.name}');
+  } on PlatformException catch (e) {
+    // INVALID_ARGUMENT: the platform does not accept the value
+    print('✗ ${type.name}: ${e.code} ${e.message}');
+  } catch (e) {
+    print('✗ Error saving ${type.name}: $e');
+  }
+}
+```
+
+## Platform differences
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+- Throws an `UnsupportedError` when Health Connect is not available. Check `getHealthConnectSdkStatus` before writing; see [Health Connect](/docs/flutter-plugins/health/health-connect).
+- Ignores `unit`: Health Connect stores each type in its default unit, and `HEART_RATE`, `RESTING_HEART_RATE` and `STEPS` as whole numbers.
+- Types with a duration, such as `STEPS`, must end after they start. A value that Health Connect rejects returns `false`.
+- Does not write `BODY_MASS_INDEX`: Health Connect has no BMI type, and the write returns `false`.
+
+</Tab>
+<Tab value="iOS">
+
+- Converts `value` from a `unit` of the type's kind, for example `HealthDataUnit.POUND` for `WEIGHT`. A unit of another kind throws a `PlatformException` with code `INVALID_ARGUMENT`.
+- Stores percentages as fractions: 0.185 is 18.5%.
+- Throws for read-only types, `SLEEP_UNKNOWN` and Android-only types such as `DISTANCE_DELTA`.
+- Returns `false` for a type that needs a later iOS version, such as `WORKOUT_EFFORT_SCORE` before iOS 18.
+
+</Tab>
+</Tabs>
+
+## Related
+
+- [Workouts](/docs/flutter-plugins/health/writing/workouts): exercise sessions
+- [Blood pressure and oxygen](/docs/flutter-plugins/health/writing/blood): systolic and diastolic readings
+- [Nutrition](/docs/flutter-plugins/health/writing/nutrition): meal data
+- [Data types](/docs/flutter-plugins/health/data-types): all available health data types

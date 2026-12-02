@@ -83,6 +83,8 @@
 /* Brand spectrum at container tone: blue, purple, then a blush of the accent red. */
 .docs-banner-expressive { background: linear-gradient(110deg, var(--md-sys-color-primary-container), var(--md-sys-color-tertiary-container) 62%, var(--docs-brand-blush)); color: var(--md-sys-color-on-surface); }
 .docs-frame > .docs-banner { flex: none; margin: 0 16px 8px; }
+/* The older-version notice opens the article, above the page title. */
+.docs-article > .docs-version-notice { margin-block: 0 24px; }
 .docs-inline-toc { margin-block: 24px; }
 .docs-inline-toc ol { list-style: none; margin: 0; padding: 0; }
 .docs-inline-toc a { display: block; padding: 6px 8px; border-radius: 8px; color: var(--md-sys-color-on-surface-variant); text-decoration: none; font-size: 14px; }

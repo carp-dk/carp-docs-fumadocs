@@ -96,9 +96,12 @@ function pageSeo(page: SourcePage) {
   const description = page.data.description ?? siteDescription;
   // A package section's pages repeat names like "Installation", so their titles name the section.
   // Endpoint names like "Get all" repeat across the Backend API groups, so they name the group too.
+  // An older version's overview is named after its section and version ("Health 13.x").
   const section = getPageSection(page.url);
   const name = page.type === 'openapi' && section?.group ? `${page.data.title} – ${section.group}` : page.data.title;
-  const title = section && !section.isOverview ? `${name} – ${section.name}` : name;
+  let title = name;
+  if (section && !section.isOverview) title = `${name} – ${section.name}`;
+  else if (section?.olderVersion) title = section.name;
   // The docs home is the site itself; every other page is an article in it.
   const home = source.getPage([]);
   const isHome = page.url === home?.url;
@@ -106,7 +109,12 @@ function pageSeo(page: SourcePage) {
   // Breadcrumbs follow the URL: the docs home, each parent page, then the page itself.
   const parents = page.slugs.slice(0, -1).flatMap((_, index) => source.getPage(page.slugs.slice(0, index + 1)) ?? []);
   const trail = isHome || !home ? [page] : [home, ...parents, page];
-  const breadcrumbs = trail.map(item => ({ name: item.url === home?.url ? appName : item.data.title, url: absoluteUrl(item.url) }));
+  // An older version's overview is named after its version, as in its title ("Health 13.x").
+  const crumbName = (item: SourcePage) => {
+    const itemSection = getPageSection(item.url);
+    return itemSection?.isOverview && itemSection.olderVersion ? itemSection.name : item.data.title;
+  };
+  const breadcrumbs = trail.map(item => ({ name: item.url === home?.url ? appName : crumbName(item), url: absoluteUrl(item.url) }));
   const publisher = { '@type': 'Organization', name: 'Copenhagen Research Platform (CARP)', url: 'https://carp.dk' };
   const jsonLd = {
     '@context': 'https://schema.org',

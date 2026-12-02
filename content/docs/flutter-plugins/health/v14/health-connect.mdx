@@ -1,0 +1,625 @@
+---
+title: Health Connect
+description: How the plugin checks and installs Google Health Connect, detects its optional features, and requests history and background reads.
+icon: Android
+---
+
+Google Health Connect is Android's store for health data, and the plugin reads and writes all Android data through it. Health Connect needs Android 9 or later. It is part of Android from Android 14 and updates with the system. On Android 9 to 13, it is the Health Connect app from Google Play.
+
+Health Connect cannot be used on Android 8. On Android 14 and later, it also cannot be used in a work profile, in private space or in another profile. The plugin's Health Connect methods check its status, install it on Android 13 and lower, check its optional features, and request history and background reads:
+
+| Method | Returns | Purpose |
+| --- | --- | --- |
+| `getHealthConnectSdkStatus()` | `Future<HealthConnectSdkStatus?>` | Get the Health Connect SDK status. |
+| `isHealthConnectAvailable()` | `Future<bool>` | Check whether Health Connect is ready. Always `true` on iOS. |
+| `installHealthConnect()` | `Future<void>` | On Android 13 and lower, open Google Play to install or update Health Connect. |
+| `isSkinTemperatureAvailable()` | `Future<bool>` | Check whether Health Connect has skin temperature. |
+| `isMindfulnessSessionAvailable()` | `Future<bool>` | Check whether Health Connect has mindfulness sessions. |
+| `isActivityIntensityAvailable()` | `Future<bool>` | Check whether Health Connect has activity intensity. |
+| `isHealthDataHistoryAvailable()` | `Future<bool>` | Check whether the device supports historical data access. |
+| `isHealthDataHistoryAuthorized()` | `Future<bool>` | Check whether historical data access is granted. |
+| `requestHealthDataHistoryAuthorization()` | `Future<bool>` | Request access to historical data. |
+| `isHealthDataInBackgroundAvailable()` | `Future<bool>` | Check whether background data access is supported. |
+| `isHealthDataInBackgroundAuthorized()` | `Future<bool>` | Check whether background data access is granted. |
+| `requestHealthDataInBackgroundAuthorization()` | `Future<bool>` | Request access to read data in the background. |
+
+## Check the SDK status
+
+`getHealthConnectSdkStatus()` returns the current availability of the Health Connect SDK.
+
+```dart
+Future<HealthConnectSdkStatus?> getHealthConnectSdkStatus()
+```
+
+It returns a `HealthConnectSdkStatus` value, or `null` on iOS and when the check fails:
+
+| Status | Value | Description |
+| --- | --- | --- |
+| `sdkAvailable` | 3 | Health Connect is ready, and the plugin can use it. |
+| `sdkUnavailableProviderUpdateRequired` | 2 | Android 13 and lower only: the Health Connect app is missing, disabled or too old in the user or profile that the app runs in. Offer `installHealthConnect()`. |
+| `sdkUnavailable` | 1 | Health Connect cannot be used: on Android older than 9, or on Android 14 and later in a work profile, in private space, in another profile or on a device without Health Connect. Hide the Health Connect features. |
+
+```dart
+final status = await health.getHealthConnectSdkStatus();
+
+switch (status) {
+  case HealthConnectSdkStatus.sdkAvailable:
+    print('Health Connect is ready');
+    break;
+  case HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired:
+    print('Install or update Health Connect');
+    break;
+  case HealthConnectSdkStatus.sdkUnavailable:
+    print('Health Connect cannot be used on this device');
+    break;
+  case null:
+    print('Error checking status');
+}
+```
+
+On Android 14 and later, the status is never `sdkUnavailableProviderUpdateRequired`. On Android 13 and lower, the status does not depend on the profile: in a work profile, it is `sdkUnavailableProviderUpdateRequired` until the user installs Health Connect in that profile. When Health Connect becomes available, for example after the user installs it, the next status check connects the plugin to it. The app needs no restart.
+
+### Status caching
+
+The plugin caches the last status in `health.healthConnectSdkStatus`. Call `getHealthConnectSdkStatus()` again to refresh it:
+
+```dart
+// Check cached status
+HealthConnectSdkStatus currentStatus = health.healthConnectSdkStatus;
+
+// Refresh status
+await health.getHealthConnectSdkStatus();
+HealthConnectSdkStatus updatedStatus = health.healthConnectSdkStatus;
+```
+
+The cached status is `sdkUnavailable` until the first check, and it stays `sdkUnavailable` on iOS. On Android, the plugin calls that check Health Connect also refresh it, such as `isHealthConnectAvailable()`, reads, writes and permission requests.
+
+## Check availability
+
+`isHealthConnectAvailable()` is a boolean check for Health Connect.
+
+```dart
+Future<bool> isHealthConnectAvailable()
+```
+
+It returns `true` when the status is `sdkAvailable`, and `false` when Health Connect is not available, needs an install or update, or the check fails. It always returns `true` on iOS. To tell the cases apart, read the cached status that the check refreshes:
+
+```dart
+if (await health.isHealthConnectAvailable()) {
+  // Read and write health data
+} else if (health.healthConnectSdkStatus ==
+    HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+  // Prompt the user to install or update Health Connect
+  _showHealthConnectInstallDialog();
+} else {
+  // Hide the Health Connect features
+}
+```
+
+You do not need to check availability before every call. On Android, most plugin calls that use Health Connect check the status themselves: reads, writes, deletes, `hasPermissions()` and the permission requests.
+
+When Health Connect is not available, these calls throw an `UnsupportedError` whose message says why. See [Error handling](#error-handling).
+
+## Install Health Connect
+
+`installHealthConnect()` opens Google Play to install or update Health Connect on Android 13 and lower.
+
+```dart
+Future<void> installHealthConnect()
+```
+
+It helps only when the status is `sdkUnavailableProviderUpdateRequired`:
+
+- On Android 13 and lower, it opens Google Play on the Health Connect app, where the user installs or updates it.
+- On Android 14 and later, it does nothing and logs a message: Health Connect is part of Android there.
+- On iOS, it does nothing.
+
+It returns once Google Play opens and has no return value or success indicator. If Google Play cannot open, the plugin logs the error instead of throwing it.
+
+### Installation flow
+
+Explain Health Connect in a dialog, then open the store if the user agrees:
+
+```dart
+Future<void> setupHealthConnect() async {
+  // Only Android 13 and lower can install Health Connect
+  final status = await health.getHealthConnectSdkStatus();
+  if (status != HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+    return;
+  }
+  if (!mounted) return;
+
+  // Show dialog explaining Health Connect
+  final shouldInstall = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Install Health Connect'),
+      content: Text(
+        'This app requires Health Connect to access health data. '
+        'Would you like to install it now?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text('Install'),
+        ),
+      ],
+    ),
+  );
+
+  if (shouldInstall == true) {
+    await health.installHealthConnect();
+  }
+}
+```
+
+When the user returns to the app, call `getHealthConnectSdkStatus()` again. Once it returns `sdkAvailable`, the plugin can use Health Connect.
+
+### Status-based installation
+
+Offer an install only when the status asks for it, and hide the Health Connect features where Health Connect cannot be used:
+
+```dart
+Future<void> handleHealthConnectStatus() async {
+  final status = await health.getHealthConnectSdkStatus();
+
+  switch (status) {
+    case HealthConnectSdkStatus.sdkAvailable:
+      // Ready to use
+      break;
+
+    case HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired:
+      // Android 13 and lower: install or update the Health Connect app
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Health Connect required'),
+          content: Text('Install or update Health Connect to continue.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                health.installHealthConnect();
+                Navigator.pop(context);
+              },
+              child: Text('Open Google Play'),
+            ),
+          ],
+        ),
+      );
+      break;
+
+    case HealthConnectSdkStatus.sdkUnavailable:
+      // Health Connect cannot be used on this device or in this profile
+      _hideHealthConnectFeatures();
+      break;
+
+    case null:
+      // The check failed: try again later
+      break;
+  }
+}
+```
+
+## Health Connect features
+
+Health Connect added some data types and permissions after its first release. On Android 14 and later, they come with Android or with Google Play system updates, called SDK extensions.
+
+On Android 13 and lower, they come with updates of the Health Connect app. Check a feature before you use it:
+
+| Feature | Android 14 and later | Check |
+| --- | --- | --- |
+| `SKIN_TEMPERATURE` | Android 15, or Android 14 with SDK extension 13 | `isSkinTemperatureAvailable()` |
+| Historical data access | Android 15, or Android 14 with SDK extension 13 | `isHealthDataHistoryAvailable()` |
+| Background data access | Android 15, or Android 14 with SDK extension 13 | `isHealthDataInBackgroundAvailable()` |
+| `MINDFULNESS` | Android 16, or Android 14 or 15 with SDK extension 15 | `isMindfulnessSessionAvailable()` |
+| `ACTIVITY_INTENSITY` | Android 16, or Android 14 or 15 with SDK extension 16 | `isActivityIntensityAvailable()` |
+
+A base Android 15 device, at SDK extension 13, therefore has skin temperature and the history and background reads. It has neither mindfulness sessions nor activity intensity until a system update brings them.
+
+Without the feature, reads and writes of `SKIN_TEMPERATURE`, `MINDFULNESS` or `ACTIVITY_INTENSITY` throw a `HealthException` with `HealthErrorCode.notSupported` before Health Connect is called. The checks return `false` when Health Connect is not available or the check fails. On iOS, `isMindfulnessSessionAvailable()` returns `true`, and the other checks return `false`.
+
+To request only the types that the device has, leave the others out:
+
+```dart
+final types = [
+  HealthDataType.STEPS,
+  if (await health.isMindfulnessSessionAvailable()) HealthDataType.MINDFULNESS,
+  if (await health.isActivityIntensityAvailable()) HealthDataType.ACTIVITY_INTENSITY,
+];
+
+await health.requestAuthorization(types);
+```
+
+`hasPermissions()` is not a feature check. Android 15 at SDK extension 13 already defines the mindfulness permissions. They can be granted there, for example with `adb shell pm grant`, while `isMindfulnessSessionAvailable()` returns `false`.
+
+The permission dialog does not offer them there: `requestAuthorization()` for only `MINDFULNESS` returns `false` at once. The activity intensity permissions do not exist before SDK extension 16, so there `hasPermissions()` returns `false` for `ACTIVITY_INTENSITY`.
+
+## Historical data access
+
+By default, Health Connect lets an app read data from up to 30 days before the user first granted it a permission. The `READ_HEALTH_DATA_HISTORY` permission lifts this limit. On Android 14 and later, the records that the app wrote itself are not limited this way: on Android 15 and 17, they were read without the permission. On Android 13 and lower, the limit applies to them too.
+
+Declare the permission in the manifest, as [Android](/docs/flutter-plugins/health/platform-setup/android#enable-history-and-background-access) shows, and request it where `isHealthDataHistoryAvailable()` returns `true`. All three methods return `Future<bool>`:
+
+| Method | Returns `true` | Returns `false` |
+| --- | --- | --- |
+| `isHealthDataHistoryAvailable()` | The device's Health Connect has the feature. | The feature is missing, Health Connect is not available, the check failed, or the app runs on iOS. |
+| `isHealthDataHistoryAuthorized()` | Historical data access is granted, or the app runs on iOS. | Access is not granted, or the check failed. |
+| `requestHealthDataHistoryAuthorization()` | Permission is granted, or the app runs on iOS. | Permission is denied, the dialog cannot be shown, or another Health Connect permission dialog is open. |
+
+On Android, `requestHealthDataHistoryAuthorization()` throws an `UnsupportedError` when Health Connect is not available. The dialog cannot be shown when `MainActivity` does not extend `FlutterFragmentActivity`. See [Extend FlutterFragmentActivity](/docs/flutter-plugins/health/platform-setup/android#extend-flutterfragmentactivity).
+
+Check whether the device supports historical data access:
+
+```dart
+bool historyAvailable = await health.isHealthDataHistoryAvailable();
+
+if (historyAvailable) {
+  print('Can request historical data access');
+} else {
+  print('Historical data not supported on this device');
+}
+```
+
+Check the authorization and request it if needed:
+
+```dart
+bool hasHistory = await health.isHealthDataHistoryAuthorized();
+
+if (!hasHistory) {
+  // Request permission
+  await health.requestHealthDataHistoryAuthorization();
+}
+```
+
+### Complete historical data setup
+
+```dart
+Future<bool> setupHistoricalAccess() async {
+  // 1. Check if feature is available
+  final available = await health.isHealthDataHistoryAvailable();
+  if (!available) {
+    print('Historical data not supported');
+    return false;
+  }
+  
+  // 2. Check current authorization
+  final authorized = await health.isHealthDataHistoryAuthorized();
+  if (authorized) {
+    print('Already authorized');
+    return true;
+  }
+  
+  // 3. Request permission
+  final granted = await health.requestHealthDataHistoryAuthorization();
+  
+  if (granted) {
+    print('Historical access granted');
+  } else {
+    print('User denied historical access');
+  }
+  
+  return granted;
+}
+```
+
+### Long-term analysis
+
+With historical access granted, you can fetch data from any time period:
+
+```dart
+Future<void> fetchLongTermData() async {
+  // Ensure historical access
+  final hasHistoricalAccess = await health.isHealthDataHistoryAuthorized();
+  
+  if (!hasHistoricalAccess) {
+    final granted = await health.requestHealthDataHistoryAuthorization();
+    if (!granted) {
+      throw Exception('Historical data access required for this feature');
+    }
+  }
+  
+  // Now can fetch data from any time period
+  final data = await health.getHealthDataFromTypes(
+    types: [HealthDataType.WEIGHT],
+    startTime: DateTime.now().subtract(Duration(days: 365)), // 1 year ago
+    endTime: DateTime.now(),
+  );
+  
+  print('Fetched ${data.length} historical data points');
+}
+```
+
+To read a long range with many data points, such as a year of heart rate, read it page by page. See [Data pages](/docs/flutter-plugins/health/reading/pages).
+
+## Background data access
+
+Health Connect lets an app read health data in the background with the `READ_HEALTH_DATA_IN_BACKGROUND` permission. Declare it in the manifest, as [Android](/docs/flutter-plugins/health/platform-setup/android#enable-history-and-background-access) shows, and request it where `isHealthDataInBackgroundAvailable()` returns `true`. All three methods return `Future<bool>`:
+
+| Method | Returns `true` | Returns `false` |
+| --- | --- | --- |
+| `isHealthDataInBackgroundAvailable()` | The device's Health Connect has the feature. | The feature is missing, Health Connect is not available, the check failed, or the app runs on iOS. |
+| `isHealthDataInBackgroundAuthorized()` | Background access is granted, or the app runs on iOS. | Access is not granted, or the check failed. |
+| `requestHealthDataInBackgroundAuthorization()` | Permission is granted, or the app runs on iOS. | Permission is denied, the dialog cannot be shown, or another Health Connect permission dialog is open. |
+
+On Android, `requestHealthDataInBackgroundAuthorization()` throws an `UnsupportedError` when Health Connect is not available.
+
+Without the permission, an app in the background can read only the records it wrote itself, and no aggregates.
+
+A read of a type with its READ permission then throws a `HealthPlatformException` with `HealthErrorCode.permissionDenied`. This also happens on a later page of a read that started in the foreground. `getHealthIntervalDataFromTypes()` and `getTotalStepsInInterval()` throw the same error.
+
+A read with only the WRITE permission returns the app's own records in the background too. A heart rate read of the app's own records that started in the foreground may still fail on a later page.
+
+Check whether background access is supported:
+
+```dart
+bool backgroundAvailable = await health.isHealthDataInBackgroundAvailable();
+
+if (backgroundAvailable) {
+  print('Can request background data access');
+}
+```
+
+Check the authorization and request it if needed:
+
+```dart
+bool hasBackground = await health.isHealthDataInBackgroundAuthorized();
+
+if (!hasBackground) {
+  await health.requestHealthDataInBackgroundAuthorization();
+}
+```
+
+### Background sync setup
+
+```dart
+Future<bool> setupBackgroundSync() async {
+  // 1. Check availability
+  final available = await health.isHealthDataInBackgroundAvailable();
+  if (!available) {
+    print('Background access not supported');
+    return false;
+  }
+  
+  // 2. Check current status
+  final authorized = await health.isHealthDataInBackgroundAuthorized();
+  if (authorized) {
+    print('Background access already granted');
+    return true;
+  }
+  
+  // 3. Request permission
+  final granted = await health.requestHealthDataInBackgroundAuthorization();
+  
+  if (granted) {
+    print('Background access granted');
+    // Initialize background worker
+    _initializeBackgroundWorker();
+  } else {
+    print('Background access denied');
+  }
+  
+  return granted;
+}
+```
+
+### Periodic sync
+
+Register a periodic background task with the [`workmanager`](https://pub.dev/packages/workmanager) package or a similar scheduler once background access is granted:
+
+```dart
+import 'package:workmanager/workmanager.dart';
+
+Future<void> initializeHealthSync() async {
+  // Request background permission
+  final hasBackgroundAccess = 
+      await health.isHealthDataInBackgroundAuthorized();
+  
+  if (!hasBackgroundAccess) {
+    final granted = 
+        await health.requestHealthDataInBackgroundAuthorization();
+    if (!granted) {
+      print('Background sync not available - using foreground only');
+      return;
+    }
+  }
+  
+  // Setup WorkManager or similar for background tasks
+  Workmanager().registerPeriodicTask(
+    'health-sync',
+    'syncHealthData',
+    frequency: Duration(hours: 1),
+  );
+}
+```
+
+Request every permission while the app is in the foreground: a background task has no activity that can show the permission dialog. Health Connect also allows far fewer reads in the background than in the foreground, so read large ranges in the foreground. See [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Reads of the app's own records
+
+Health Connect lets an app read the records it wrote itself with the type's WRITE permission alone. Without READ permission, `getHealthDataFromTypes()` and `getHealthDataPages()` therefore return the app's own records, and each page from `getHealthDataPages()` has `HealthDataPage.readPermissionDenied` set. These records are not limited to 30 days of history.
+
+`getHealthIntervalDataFromTypes()` and `getTotalStepsInInterval()` cover the data of every app, so without READ permission they throw a `HealthPlatformException` with `HealthErrorCode.permissionDenied`. For what each read returns on both platforms, see [Permissions](/docs/flutter-plugins/health/permissions).
+
+Health Connect counts the app's own heart rate samples without READ permission only on Android 14 Quarterly Platform Release 2 (QPR2) and later. In the background, it counts them only with `READ_HEALTH_DATA_IN_BACKGROUND`.
+
+Where it refuses, the plugin reads heart rate record by record, which costs many more calls. For the cost, see [Health Connect limits](/docs/flutter-plugins/health/limits#reads-of-the-apps-own-records).
+
+## App priority list
+
+On Android, `getTotalStepsInInterval()` and the interval sums of activity data, such as steps, distance and calories, use Health Connect aggregates. They count only the apps in the user's priority list for the data's category. Where the data of several apps overlap, they count only the app with the highest priority.
+
+Other intervals, such as heart rate averages and sleep minutes, combine the data of every app. So does `getTotalStepsInInterval(includeManualEntry: false)`, which adds up the step records itself.
+
+An app joins the list when the user grants it a WRITE permission of the category in the Health Connect permission dialog. The user can also add it in the Health Connect settings. Health Connect may also add apps with data to an empty list on its own.
+
+Permissions granted with `adb shell pm grant` do not add the app to the list. In such a test setup, the app's own data is missing from these sums. For the sums that the list affects, see [Interval data](/docs/flutter-plugins/health/reading/interval).
+
+## Complete setup
+
+The `HealthConnectManager` class below checks Health Connect, requests basic permissions, and then optionally requests historical and background access:
+
+```dart
+class HealthConnectManager {
+  final Health health;
+  
+  HealthConnectManager(this.health);
+  
+  Future<HealthConnectSetupResult> initialize() async {
+    // Step 1: Check Health Connect (always available on iOS)
+    if (!await health.isHealthConnectAvailable()) {
+      return health.healthConnectSdkStatus ==
+              HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired
+          ? HealthConnectSetupResult.updateRequired
+          : HealthConnectSetupResult.unavailable;
+    }
+    
+    // Step 2: Request basic permissions
+    final types = [
+      HealthDataType.STEPS,
+      HealthDataType.HEART_RATE,
+      HealthDataType.WEIGHT,
+    ];
+    
+    final authorized = await health.requestAuthorization(types);
+    if (!authorized) {
+      return HealthConnectSetupResult.permissionsDenied;
+    }
+    
+    // Step 3: Request historical data (optional)
+    if (await health.isHealthDataHistoryAvailable()) {
+      await health.requestHealthDataHistoryAuthorization();
+    }
+    
+    // Step 4: Request background access (optional)
+    if (await health.isHealthDataInBackgroundAvailable()) {
+      await health.requestHealthDataInBackgroundAuthorization();
+    }
+    
+    return HealthConnectSetupResult.success;
+  }
+  
+  Future<void> promptInstallation(BuildContext context) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text('Health Connect Required'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.health_and_safety, size: 64, color: Colors.blue),
+            SizedBox(height: 16),
+            Text(
+              'This app uses Health Connect to access and manage your health data securely.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Install Health Connect'),
+          ),
+        ],
+      ),
+    );
+    
+    if (result == true) {
+      await health.installHealthConnect();
+    }
+  }
+}
+
+enum HealthConnectSetupResult {
+  success,
+  updateRequired,
+  unavailable,
+  permissionsDenied,
+}
+```
+
+Call `promptInstallation()` only for `HealthConnectSetupResult.updateRequired`; for `unavailable`, hide the Health Connect features. On Android, `requestAuthorization()` returns `true` when at least one of the permissions is granted, so check `hasPermissions()` for each type that matters. See [Permissions](/docs/flutter-plugins/health/permissions).
+
+## Error handling
+
+On Android, most plugin calls that use Health Connect check its status first. When Health Connect is not available, they throw an `UnsupportedError`.
+
+Its message says why: Health Connect must be installed or updated, or it cannot be used on this device. Offer `installHealthConnect()` only in the first case:
+
+```dart
+try {
+  final points = await health.getHealthDataFromTypes(
+    types: [HealthDataType.STEPS],
+    startTime: start,
+    endTime: end,
+  );
+  print('Read ${points.length} data points');
+} on UnsupportedError {
+  // Health Connect is not available
+  if (health.healthConnectSdkStatus ==
+      HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+    await health.installHealthConnect();
+  }
+} on HealthPlatformException catch (e) {
+  if (e.isRetryable) {
+    // For example rateLimitExceeded or unavailable: try again later
+  }
+}
+```
+
+Reads throw a `HealthPlatformException` when Health Connect reports an error. For example, its `errorCode` is `HealthErrorCode.unavailable` while Health Connect syncs data, and `HealthErrorCode.rateLimitExceeded` when the app has used up its quota.
+
+A type that the device's Health Connect does not have throws a `HealthException` with `HealthErrorCode.notSupported` before Health Connect is called. See [Health Connect features](#health-connect-features).
+
+For every error code, see [Error handling](/docs/flutter-plugins/health/error-handling). For the quotas, see [Health Connect limits](/docs/flutter-plugins/health/limits).
+
+## Platform type detection
+
+`health.platformType` tells you whether the app runs on Health Connect or Apple Health:
+
+```dart
+HealthPlatformType platformType = health.platformType;
+
+if (platformType == HealthPlatformType.googleHealthConnect) {
+  // Android-specific code
+  final status = await health.getHealthConnectSdkStatus();
+  print('Health Connect status: ${status?.name}');
+} else if (platformType == HealthPlatformType.appleHealth) {
+  // iOS-specific code
+  print('Using Apple HealthKit');
+}
+```
+
+## See also
+
+<Cards>
+<Card title="Android" href="/docs/flutter-plugins/health/platform-setup/android" icon="Android">
+
+Configure Health Connect permissions and manifest settings.
+
+</Card>
+<Card title="Permissions" href="/docs/flutter-plugins/health/permissions" icon="Lock">
+
+Request, check and revoke access to health data.
+
+</Card>
+<Card title="Error handling" href="/docs/flutter-plugins/health/error-handling" icon="Error">
+
+How the plugin reports failures, and what each method does.
+
+</Card>
+<Card title="Health Connect limits" href="/docs/flutter-plugins/health/limits" icon="Monitoring">
+
+API quotas, the calls each read costs and how to stay within them.
+
+</Card>
+</Cards>
