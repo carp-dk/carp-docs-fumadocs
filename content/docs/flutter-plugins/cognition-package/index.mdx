@@ -1,0 +1,136 @@
+---
+title: Cognition Package
+description: 14 cognitive tests for Flutter research apps, built on Research Package activity steps.
+icon: Psychology
+---
+
+`cognition_package` adds 14 cognitive tests to a Flutter app. Each test is an activity step of [`research_package`](/docs/flutter-plugins/research-package), so you combine tests with surveys, instructions and informed consent in one task.
+
+The package is part of CARP and works in any Flutter app. In a [CARP Mobile Sensing](/docs/mobile-sensing) (CAMS) study, `carp_survey_package` runs the tests as app tasks and stores their results. See [Cognitive tests](/docs/sampling-packages/survey/cognitive-tests).
+
+<Chips>
+<Chip href="https://pub.dev/packages/cognition_package" icon="Package" tone="primary">pub.dev</Chip>
+<Chip href="https://pub.dev/documentation/cognition_package/latest/" icon="Description" tone="tertiary">API reference</Chip>
+<Chip href="https://github.com/carp-dk/cognition_package" icon="Code" tone="success">GitHub</Chip>
+</Chips>
+
+<Callout type="warning" title="Check the copyright">
+
+The tests are subject to different copyright terms, and you must check that you may use each test in your study. See [Copyright](/docs/flutter-plugins/cognition-package/copyright).
+
+</Callout>
+
+## Features
+
+<Cards>
+<Card title="14 cognitive tests" icon="Psychology">
+
+Attention, memory, motor speed and executive function tests, such as Flanker, Stroop effect and Trail making.
+
+</Card>
+<Card title="Research Package steps" icon="Assignment">
+
+Every test is an `RPActivityStep`, so it runs in an `RPOrderedTask` next to questions and consent steps.
+
+</Card>
+<Card title="Configurable tests" icon="Tune">
+
+Set the length, the number of rounds and other parameters of each test, or skip its instructions and result screen.
+
+</Card>
+<Card title="Structured results" icon="Dataset">
+
+Each test returns its values, its timings and the gestures of the participant, and the result serializes to JSON.
+
+</Card>
+<Card title="Localization" icon="Translate">
+
+The texts of the tests come in Danish, English, French and Portuguese, and your app can add its own translations.
+
+</Card>
+<Card title="Tests from JSON" icon="Code">
+
+Describe a task with tests in JSON and load it at runtime, for example from a server.
+
+</Card>
+</Cards>
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Dart SDK | 3.12 or later |
+| Flutter | 3.44 or later |
+| `research_package` | `^4.0.0` |
+| Android | API level 24 (Android 7.0) or later, the minimum of `research_package` |
+| iOS | 15.0 or later, the minimum of `research_package` |
+
+## How it works
+
+Each test has three parts:
+
+1. A model class extends `RPActivityStep` and holds the parameters of the test, such as its length.
+2. A UI class draws the test and runs its logic.
+3. The test reports its values to `RPUITask`, which stores them in the result of the task.
+
+```mermaid
+flowchart LR
+    Task["<b>Task</b><br/>an RPOrderedTask with<br/>tests and other steps"] --> UI["<b>RPUITask</b><br/>one screen per step,<br/>a test has three stages"]
+    UI -->|onSubmit| App["<b>Your app</b><br/>receives one<br/>RPTaskResult"]
+```
+
+The flow has three stages:
+
+1. Your app builds an `RPOrderedTask` with tests and other steps.
+2. [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html) shows one screen per step. A test shows its instructions, runs and shows its result; `includeInstructions` and `includeResults` turn the first and last stage off.
+3. After the last step, `RPUITask` calls `onSubmit` with one [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html).
+
+A task with the Flanker test:
+
+```dart
+final task = RPOrderedTask(
+  identifier: 'attentionTest',
+  steps: [
+    RPFlankerActivity(identifier: 'flanker', lengthOfTest: 45),
+    RPCompletionStep(
+      identifier: 'done',
+      title: 'Done',
+      text: 'Thank you for completing the test.',
+    ),
+  ],
+);
+
+Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => RPUITask(
+      task: task,
+      onSubmit: (RPTaskResult result) => print(jsonEncode(result)),
+    ),
+  ),
+);
+```
+
+## Next steps
+
+<Cards>
+<Card title="Installation" href="/docs/flutter-plugins/cognition-package/installation" icon="Download">
+
+Add the package, its localization delegates and the translation files.
+
+</Card>
+<Card title="Quickstart" href="/docs/flutter-plugins/cognition-package/quickstart" icon="Bolt">
+
+Run two cognitive tests and print their results as JSON.
+
+</Card>
+<Card title="Cognitive tests" href="/docs/flutter-plugins/cognition-package/tests" icon="Psychology">
+
+The 14 tests, their parameters and what the participant does.
+
+</Card>
+<Card title="Results" href="/docs/flutter-plugins/cognition-package/results" icon="Dataset">
+
+The values, timings and gestures that each test records.
+
+</Card>
+</Cards>

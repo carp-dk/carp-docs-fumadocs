@@ -42,7 +42,16 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The whole history, for the dates in the sitemap (see the step after setup-bun).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # The image has no .git, so the dates of the pages go into .page-dates.json, which the build
+      # reads for the sitemap's lastmod.
+      - run: bun run page-dates
       - uses: docker/setup-buildx-action@v4
       - name: Log in to the CARP registry
         if: github.event_name != 'pull_request'

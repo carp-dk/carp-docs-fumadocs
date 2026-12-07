@@ -1,0 +1,126 @@
+---
+title: Results
+description: The values, timings and gestures that each test records in its RPActivityResult, and how to read them.
+icon: Dataset
+---
+
+Each test adds one [`RPActivityResult`](https://pub.dev/documentation/research_package/latest/model/RPActivityResult-class.html) to the `RPTaskResult` that `onSubmit` receives. The result sits under the identifier of the step, so a test with the identifier `flanker` is `result.results['flanker']`.
+
+An activity result holds three kinds of data:
+
+- **Values:** what the test measured, in the `results` map under the key `result`.
+- **Step times:** when the instruction, test and result stages started and ended, in `stepTimes`. A test records only the times it logs.
+- **Interactions:** the gestures that the test logged, such as a tap, in `interactions`. Only some tests log them; see [Interactions](#interactions).
+
+For the fields of `RPActivityResult` and the event logger, see [Activity steps](/docs/flutter-plugins/research-package/activity-steps#read-the-activity-result).
+
+## Read the values
+
+Look up the result by the step identifier, then read the keys of the test from `results['result']`:
+
+```dart
+void printFlankerScore(RPTaskResult result) {
+  final flanker = result.getStepResultForIdentifier('flanker');
+  if (flanker is RPActivityResult) {
+    final values = flanker.results['result'];
+    if (values is Map) {
+      print('Score: ${values['score']}');
+    }
+  }
+}
+```
+
+The keys contain spaces and capitals exactly as the table below lists them.
+
+## Keys by test
+
+| Test | Keys in `result` |
+| --- | --- |
+| Multiple object tracking | `mistakes`, `times`, `score` |
+| Corsi block tapping | None: the value is the Corsi span as a number |
+| Verbal recognition memory | `wordlist`, `resultlist1`, `resultlist2`, `times taken`, `score` |
+| Delayed recall | `wordlist delayed`, `resultlist3`, `time taken`, `score` |
+| Flanker | `wrong swipes`, `right swipes`, `time`, `score`, `meanCongruent`, `meanIncongruent`, `numberCardsCongruent`, `numberCardsIncongruent` |
+| Letter tapping | `amount of errors`, `score` |
+| Paired associates learning | `successes`, `mistakes` |
+| Picture sequence memory | `Amount of moves`, `Amount of correct pairs`, `Time taken to memorize`, `Time taken to move pictures`, `score` |
+| Rapid visual information processing | `Correct taps`, `incorrect taps`, `passed sequences`, `Delay on correct taps` |
+| Reaction time | `avg. reaction time`, `Wrong taps`, `Correct taps` |
+| Stroop effect | `mistakes`, `correct taps` |
+| Finger tapping | `Total taps` |
+| Trail making | `Completion time`, `score` |
+| Visual array change | `Wrong guesses`, `Right guesses`, `Time taken to memorize`, `Time taken to guess`, `score` |
+
+Times are in seconds, except for these values in milliseconds:
+
+- `avg. reaction time` of Reaction time;
+- `meanCongruent` and `meanIncongruent` of Flanker;
+- `Delay on correct taps` of Rapid visual information processing, a list with the time from the end of each target sequence to the tap.
+
+Keys with a list hold one entry per round, such as `times` and `Time taken to memorize`. The list `mistakes` of Multiple object tracking starts with a placeholder `-1`, followed by one entry per round.
+
+## Scores
+
+Some tests calculate a `score` from their values:
+
+| Test | Score |
+| --- | --- |
+| Multiple object tracking | The number of rounds with fewer mistakes than there are targets. |
+| Verbal recognition memory | The number of words in the second round that match one of the five words, ignoring case. |
+| Delayed recall | The number of words that match one of the five words, ignoring case. |
+| Flanker | 1 when the participant swiped at least 73% of the cards correctly, swiped both kinds of card correctly at least once, and answered incongruent cards less than 500 ms slower on average than congruent cards. Otherwise 0. |
+| Letter tapping | 1 for fewer than two errors, otherwise 0. |
+| Picture sequence memory | The sum of the correctly placed pairs of all rounds. |
+| Trail making | 5 minus the number of mistakes. The score is negative after more than five mistakes. |
+| Visual array change | The number of right guesses. |
+
+Calculate your own measure from the other values when your study needs another definition.
+
+## Values in special cases
+
+Three tests store other values than the table lists:
+
+- **Corsi block tapping:** the value is a number, not a map. It is the length of the longest sequence that the participant tapped correctly, and `0` when the participant fails the first sequence twice.
+- **Paired associates learning:** stores `successes` and `mistakes` when `maxTestDuration` ends the test, and the number `0` when the participant completes every level first.
+- **Picture sequence memory and Visual array change:** replace their values with the single key `Correct swipes` when `lengthOfTest` passes while the participant is still on the test.
+
+<Callout type="warning" title="Known issue">
+
+The timer of `lengthOfTest` in Picture sequence memory and Visual array change keeps running after the participant finishes. When it fires while the participant is still on the test screen, including its result screen, the test replaces its full values with `Correct swipes`. Set `lengthOfTest` above the time that participants need, plus the time that they spend on the result screen.
+
+</Callout>
+
+## Interactions
+
+A test logs a gesture as an interaction with the time, the correctness, a type and a description. These tests log interactions: Corsi block tapping, Letter tapping, Paired associates learning, Rapid visual information processing, Reaction time, Stroop effect, Finger tapping and Trail making. The other tests record no interactions, and their `interactions` list is empty.
+
+Use the interactions to analyze single taps, such as which letters the participant tapped wrongly in Letter tapping. The description is free text in English, and its wording may change between releases.
+
+## JSON format
+
+Every result serializes with `jsonEncode()` from `dart:convert`, and `__type` holds the class name of the result. The values keep their keys, the keys of `stepTimes` are in snake case, and the interactions have no `__type`.
+
+This result of Corsi block tapping shows a span of two. The participant tapped the first sequence correctly, then failed the sequence of three tiles twice:
+
+```json
+{
+  "__type": "RPActivityResult",
+  "identifier": "corsi",
+  "endDate": "2026-12-07T11:08:44.513002",
+  "results": { "result": 2 },
+  "stepTimes": {
+    "instruction_started": "2026-12-07T11:08:21.904517",
+    "instruction_ended": "2026-12-07T11:08:25.116230",
+    "test_started": "2026-12-07T11:08:25.116341",
+    "test_ended": "2026-12-07T11:08:44.512114",
+    "results_shown": "2026-12-07T11:08:44.512870"
+  },
+  "interactions": [
+    { "time": "2026-12-07T11:08:29.870431", "correctness": "Correct gesture", "type": "Button tap", "description": "Succeeded test in first try. Tap order was: [6, 1]" },
+    { "time": "2026-12-07T11:08:36.402715", "correctness": "Wrong gesture", "type": "Button tap", "description": "Failed first try - Tapped the order: [4, 6, 2]. The correct order was: (4, 2, 6)" },
+    { "time": "2026-12-07T11:08:43.790864", "correctness": "Wrong gesture", "type": "Button tap", "description": "Test Finished after second fail - Tapped the order: [2, 4, 6]. The correct order was: (6, 2, 4)" }
+  ]
+}
+```
+
+To load a result from JSON, call `CognitionPackage.ensureInitialized()` first. See [JSON tests](/docs/flutter-plugins/cognition-package/json). For the dates and for results in general, see [Results](/docs/flutter-plugins/research-package/results) in Research Package.

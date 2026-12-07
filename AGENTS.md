@@ -64,6 +64,7 @@ samples included, use American spelling.
 | Mobile Sensing | `content/docs/mobile-sensing` | `carp_mobile_sensing` |
 | Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
+| Cognition Package | `content/docs/flutter-plugins/cognition-package` | `cognition_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
 | Context Sampling | `content/docs/sampling-packages/context` | `carp_context_package` |
@@ -1001,6 +1002,8 @@ navbar's Introduction entry differ; list such differences instead of changing th
 | Debug Toolkit | `Bug` |
 | Movesense Plus | `BluetoothConnected` |
 | Research Package | `Assignment` |
+| Cognition Package | `Psychology` |
+| Tutorials | `School` |
 | Context Sampling | `Location` |
 | Survey Sampling | `Quiz` |
 | Health Sampling | `MonitorHeart` |

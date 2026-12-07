@@ -16,6 +16,8 @@ COPY patches ./patches
 RUN bun install --frozen-lockfile
 
 COPY . .
+# .page-dates.json, which the pipeline writes before the build, gives the sitemap its lastmod dates.
+# The context has no .git, and without the file the sitemap has no dates.
 # The public URL used for canonical links, Open Graph and the sitemap.
 ARG VITE_SITE_URL=https://docs.carp.dk
 ENV VITE_SITE_URL=$VITE_SITE_URL NITRO_PRESET=node-server

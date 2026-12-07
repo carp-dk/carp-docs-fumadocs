@@ -1,0 +1,70 @@
+---
+title: Localization
+description: Translate the texts of the tests with CPLocalizations, and the texts of your own steps with Research Package.
+icon: Translate
+---
+
+Cognition Package shows the instructions, buttons and result texts of its tests. [`CPLocalizations`](https://pub.dev/documentation/cognition_package/latest/ui/CPLocalizations-class.html) translates them, and the package includes these texts in four languages.
+
+Research Package translates the rest of the screens: its own texts, such as **NEXT**, and the texts of your own steps.
+
+## How translation works
+
+To register `CPLocalizations.delegate` next to `RPLocalizations.delegate`, see [Installation](/docs/flutter-plugins/cognition-package/installation). The delegate loads the file `assets/lang/<language_code>.json` of the package for the language of the app. Only the language code counts: `pt_BR` reads `pt.json`.
+
+Each test asks `CPLocalizations` for its texts by key, such as `flanker.swipe_cards`. A key without a translation shows as written, so a language that the package lacks shows keys on the screen of the test. Without a `CPLocalizations` delegate in the app, the tests show their English texts in every language.
+
+The translation files of your app do not translate the tests. `CPLocalizations` reads only the files of the package.
+
+## Package languages
+
+The texts of the tests exist in these languages:
+
+| Language | Code |
+| --- | --- |
+| Danish | `da` |
+| English | `en` |
+| French | `fr` |
+| Portuguese | `pt` |
+
+The Letter tapping and Verbal recognition memory tests play sound files with English letters and words in every language. For other languages, see [Add a language](#add-a-language).
+
+## Translate your own steps
+
+Every text that a task shows passes through `RPLocalizations`. A text that is a key in your file `assets/lang/<language_code>.json` shows its translation, and any other text shows as written. A step can therefore take a translation key:
+
+```dart
+final completionStep = RPCompletionStep(
+  identifier: 'completion_step',
+  title: 'completion_title',
+  text: 'completion_text',
+);
+```
+
+Add the translations to the file of each language:
+
+```json title="assets/lang/en.json"
+{
+  "completion_title": "Finished",
+  "completion_text": "Thank you for taking the tests."
+}
+```
+
+```json title="assets/lang/da.json"
+{
+  "completion_title": "Slut",
+  "completion_text": "Tak for din deltagelse i disse test."
+}
+```
+
+For the file format, plural forms and other sources of translations, see [Localization](/docs/flutter-plugins/research-package/localization) in Research Package.
+
+## Add a language
+
+To add a language, add a translation file to the package:
+
+1. Copy [`assets/lang/en.json`](https://github.com/carp-dk/cognition_package/blob/main/assets/lang/en.json) in the `cognition_package` repository to `assets/lang/<language_code>.json`.
+2. Translate the values and keep the keys. A few texts end before a button or a number: `tapping.instructions` is followed by the length of the test in seconds, and `word_recall.write_words` ends with "and click" before a button.
+3. Open a [pull request](https://github.com/carp-dk/cognition_package/pulls).
+
+Other apps then benefit from your translation too. Until the package includes the language, leave `CPLocalizations.delegate` out of your app to show the English texts of the tests.

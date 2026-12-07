@@ -1,0 +1,150 @@
+---
+title: Installation
+description: Add cognition_package to a Flutter app, register its localization delegates and add your translation files.
+icon: Download
+---
+
+Setting up `cognition_package` in a Flutter app takes four steps:
+
+<Steps>
+<Step title="Add the packages">
+
+```bash
+flutter pub add cognition_package research_package
+flutter pub add "flutter_localizations@{sdk: flutter}"
+```
+
+Your app imports the task classes of `research_package`, so add it next to `cognition_package`. `flutter_localizations` holds Flutter's own Material and Cupertino texts for languages other than English; Research Package shows Material dialogs and a Cupertino date picker, which fail in other languages without these texts.
+
+The package bundles its images, sounds and translations, so the tests need no asset declarations in your app.
+
+</Step>
+<Step title="Initialize Cognition Package">
+
+In `lib/main.dart`, call `CognitionPackage.ensureInitialized()` at the start of `main()`:
+
+```dart
+import 'package:cognition_package/cognition_package.dart'; // [!code ++]
+import 'package:flutter/material.dart';
+
+void main() {
+  CognitionPackage.ensureInitialized(); // [!code ++]
+  runApp(const MyApp());
+}
+```
+
+`ensureInitialized()` also initializes Research Package. It registers the test and result classes that `fromJson()` needs to load tasks and results from JSON. An app that builds all its tasks in Dart works without the call. See [JSON tests](/docs/flutter-plugins/cognition-package/json).
+
+</Step>
+<Step title="Register the localization delegates">
+
+Add the delegates and the languages your app supports to your `MaterialApp`:
+
+```dart
+import 'package:cognition_package/cognition_package.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'; // [!code ++]
+import 'package:research_package/research_package.dart';
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    supportedLocales: const [Locale('en'), Locale('da')], // [!code ++]
+    localizationsDelegates: [ // [!code ++]
+      RPLocalizations.delegate, // [!code ++]
+      CPLocalizations.delegate, // [!code ++]
+      GlobalMaterialLocalizations.delegate, // [!code ++]
+      GlobalCupertinoLocalizations.delegate, // [!code ++]
+      GlobalWidgetsLocalizations.delegate, // [!code ++]
+    ], // [!code ++]
+    home: const HomePage(),
+  );
+}
+```
+
+`RPLocalizations.delegate` loads the texts of Research Package, such as **NEXT** and the leave dialog, and your own translations. `CPLocalizations.delegate` loads the texts of the tests, which exist in Danish, English, French and Portuguese. Write the list without `const`, because the two delegates are not constants.
+
+</Step>
+<Step title="Add the translation files">
+
+In `assets/lang/`, create one file for each language in `supportedLocales`, named after the language code: `en.json` and `da.json` for the app above. A file holds your own translations as a JSON object, which may be empty until you add any:
+
+```json title="assets/lang/en.json"
+{}
+```
+
+Then declare the folder as an asset:
+
+```yaml title="pubspec.yaml"
+flutter:
+  uses-material-design: true
+  assets: # [!code ++]
+    - assets/lang/ # [!code ++]
+```
+
+<Callout type="warning">
+
+`RPLocalizations.delegate` requires these files. When the file for the current language is missing, the delegate fails to load, and the app does not show its first screen. An app without translation files uses `RPLocalizationsDelegate(loaders: const [])` instead, which loads only the texts of Research Package.
+
+</Callout>
+
+For the file format and the languages, see [Localization](/docs/flutter-plugins/cognition-package/localization).
+
+</Step>
+</Steps>
+
+## Configure Android and iOS
+
+The tests ask for no permissions and need no manifest or `Info.plist` entries. Each platform still has a minimum version:
+
+<Tabs items={['Android', 'iOS']} groupId="platform" persist>
+<Tab value="Android">
+
+Set `minSdk` to 24 or later. The default `flutter.minSdkVersion` of current Flutter releases is 24, so a new app needs no change.
+
+</Tab>
+<Tab value="iOS">
+
+Set the deployment target to 15.0 or later, which is the default of new Flutter apps. For an older project, select **Runner → General** in Xcode and set **Minimum Deployments** to 15.0.
+
+</Tab>
+</Tabs>
+
+The Letter tapping and Verbal recognition memory tests play letters and words from sound files in the package. Both tests ask the participant to turn the sound on.
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="The app shows a blank screen at startup">
+
+Add a translation file for every language in `supportedLocales`, and declare `assets/lang/` in `pubspec.yaml`. Without the file for the current language, `RPLocalizations.delegate` fails to load, and Flutter does not show the first screen. An app without translations uses `RPLocalizationsDelegate(loaders: const [])` instead.
+
+</Accordion>
+<Accordion title="The tests show keys such as flanker.swipe_cards">
+
+`CPLocalizations.delegate` has no texts for the current language of the device. Remove the delegate to show the English texts in every language, or add the language to the package. See [Add a language](/docs/flutter-plugins/cognition-package/localization#add-a-language).
+
+</Accordion>
+<Accordion title="Error: No CupertinoLocalizations found">
+
+Add `flutter_localizations` and its three delegates, as in the third step. The app supports a language other than English, and the date picker and dialogs need Flutter's texts for it.
+
+</Accordion>
+<Accordion title="fromJson throws a SerializationException">
+
+Call `CognitionPackage.ensureInitialized()` before the first `fromJson()`. Until then, the test classes are not registered for JSON.
+
+</Accordion>
+</Accordions>
+
+## Next step
+
+<Cards>
+<Card title="Quickstart" href="/docs/flutter-plugins/cognition-package/quickstart" icon="Bolt">
+
+Run two cognitive tests and print their results as JSON.
+
+</Card>
+</Cards>

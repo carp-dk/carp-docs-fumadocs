@@ -1,0 +1,182 @@
+---
+title: Quickstart
+description: Run the Flanker and Stroop effect tests with RPUITask and print the participant's results as JSON.
+icon: Bolt
+---
+
+Build a Flutter app that runs two cognitive tests and prints their results as JSON when the participant finishes them.
+
+## Prerequisites
+
+- A Flutter app set up as described in [Installation](/docs/flutter-plugins/cognition-package/installation), including the translation file `assets/lang/en.json`.
+
+## Complete example
+
+Replace the contents of `lib/main.dart` with:
+
+```dart title="lib/main.dart"
+import 'dart:convert';
+
+import 'package:cognition_package/cognition_package.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:research_package/research_package.dart';
+
+void main() {
+  // 1. Initialize Cognition Package
+  CognitionPackage.ensureInitialized(); // [!code highlight]
+
+  runApp(const CognitionApp());
+}
+
+class CognitionApp extends StatelessWidget {
+  const CognitionApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    // 2. Load the texts of the packages and of the app
+    localizationsDelegates: [
+      RPLocalizations.delegate, // [!code highlight]
+      CPLocalizations.delegate, // [!code highlight]
+      GlobalMaterialLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+    ],
+    supportedLocales: const [Locale('en')],
+    home: const HomePage(),
+  );
+}
+
+// 3. Define the tests
+RPOrderedTask buildTests() => RPOrderedTask(
+  identifier: 'attentionTests',
+  steps: [
+    RPFlankerActivity( // [!code highlight]
+      identifier: 'flanker',
+      lengthOfTest: 45,
+      numberOfCards: 10,
+    ),
+    RPStroopEffectActivity(identifier: 'stroop'), // [!code highlight]
+    RPCompletionStep(
+      identifier: 'done',
+      title: 'Done',
+      text: 'Thank you for completing the tests.',
+    ),
+  ],
+);
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: FilledButton(
+        // 4. Show a new task on a new route
+        onPressed: () {
+          final task = buildTests();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => TestsPage(task: task)),
+          );
+        },
+        child: const Text('Start tests'),
+      ),
+    ),
+  );
+}
+
+class TestsPage extends StatelessWidget {
+  const TestsPage({super.key, required this.task});
+
+  final RPOrderedTask task;
+
+  @override
+  Widget build(BuildContext context) => RPUITask(
+    task: task,
+    // 5. Print the result as JSON
+    onSubmit: (RPTaskResult result) => print(jsonEncode(result)), // [!code highlight]
+    onCancel: (RPTaskResult? result) => print('Tests left before the end'),
+  );
+}
+```
+
+## How it works
+
+| Stage | What it does |
+| --- | --- |
+| **1. Initialize** | `CognitionPackage.ensureInitialized()` initializes Research Package and registers the test and result classes, which `fromJson()` needs to load tasks and results from JSON. This app builds its task in Dart, so the call only prepares for later JSON use. |
+| **2. Texts** | `RPLocalizations.delegate` loads the texts of Research Package, such as **NEXT**, and your translations from `assets/lang/en.json`. `CPLocalizations.delegate` loads the texts of the tests. The three `Global` delegates add Flutter's own texts for each language you add to `supportedLocales`. |
+| **3. Tests** | An [`RPOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPOrderedTask-class.html) shows its steps in order. The Flanker and Stroop effect tests are steps like a question: each shows its instructions, runs, and shows its result. |
+| **4. Route** | Each tap builds a new task and shows it on a route of its own. A new task per run matters, because some objects in a task change while it runs. |
+| **5. Result** | `onSubmit` receives one [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html) with an `RPActivityResult` per test, keyed by the step identifier. `onCancel` runs instead when the participant leaves the tests early. |
+
+## Run the app
+
+Run the app with `flutter run` and tap **Start tests**. The top bar shows the position, such as "1 of 3" on the first screen. Each test starts with its instructions and a button that starts the test, and **NEXT** is enabled when the test has reported its result.
+
+After **DONE** on the last screen, the tests close and the console shows the result. The Flanker part of it, formatted here for reading:
+
+```json
+{
+  "__type": "RPActivityResult",
+  "identifier": "flanker",
+  "endDate": "2026-12-07T10:41:19.502318",
+  "results": {
+    "result": {
+      "wrong swipes": 1,
+      "right swipes": 9,
+      "time": 14,
+      "score": 1,
+      "meanCongruent": 612.4,
+      "meanIncongruent": 801.2,
+      "numberCardsCongruent": 4,
+      "numberCardsIncongruent": 5
+    }
+  },
+  "stepTimes": {
+    "instruction_started": "2026-12-07T10:41:02.118004",
+    "instruction_ended": "2026-12-07T10:41:04.337921",
+    "test_started": "2026-12-07T10:41:04.338066",
+    "test_ended": "2026-12-07T10:41:19.500112",
+    "results_shown": "2026-12-07T10:41:19.502455"
+  },
+  "interactions": []
+}
+```
+
+The test stores its values under `result`. For the keys of every test, see [Results](/docs/flutter-plugins/cognition-package/results).
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="The app shows a blank screen at startup">
+
+Add the file `assets/lang/en.json`, declare `assets/lang/` under `flutter: assets` in `pubspec.yaml`, and restart the app. `RPLocalizations.delegate` fails to load without the file, and Flutter does not show the first screen until every delegate has loaded.
+
+</Accordion>
+<Accordion title="NEXT stays disabled">
+
+The test has not reported its result yet. A test reports its result when it ends, which is when its time is up or the participant has finished its last round. Run the test to its end.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+<Card title="Cognitive tests" href="/docs/flutter-plugins/cognition-package/tests" icon="Psychology">
+
+The 14 tests, their parameters and what the participant does.
+
+</Card>
+<Card title="Results" href="/docs/flutter-plugins/cognition-package/results" icon="Dataset">
+
+The values, timings and gestures that each test records.
+
+</Card>
+<Card title="Creating cognitive tests" href="/docs/flutter-plugins/cognition-package/tutorials/creating-cognitive-tests" icon="Psychology">
+
+Build a cognitive assessment from several tests, step by step.
+
+</Card>
+</Cards>

@@ -11,6 +11,7 @@ import { readdirSync } from 'node:fs';
 import { codeThemes } from './src/lib/code-theme.ts';
 import { backendApiDocumentUrl, backendApiPagePaths, fetchBackendApiDocument, type BackendApiDocument } from './src/lib/backend-api.ts';
 import { versionSlugs } from './src/lib/versions.ts';
+import { readPageDates } from './src/lib/page-dates.ts';
 
 const typeGenerator = createGenerator();
 // Every MDX page at its URL; the latest version of a versioned section has the section's URLs.
@@ -47,6 +48,22 @@ function backendApiDocument(): Plugin {
   };
 }
 
+// The last change date of each MDX page, built into the server as `virtual:page-dates` for the
+// sitemap's `lastmod` (see src/lib/page-dates.ts). Without dates, the sitemap has no `lastmod`.
+const pageDates = readPageDates();
+
+function pageDatesModule(): Plugin {
+  const id = 'virtual:page-dates';
+  return {
+    name: 'carp:page-dates',
+    configResolved(config) {
+      if (config.command === 'build' && !Object.keys(pageDates).length) config.logger.warn('[page-dates] No page dates: there is no full git history and no .page-dates.json, so the sitemap has no lastmod. Run `bun run page-dates` on a full checkout.');
+    },
+    resolveId: source => source === id ? `\0${id}` : undefined,
+    load: resolved => resolved === `\0${id}` ? `export default ${JSON.stringify(pageDates)};` : undefined,
+  };
+}
+
 export default defineConfig({
   server: {
     port: 3000,
@@ -59,6 +76,7 @@ export default defineConfig({
   },
   plugins: [
     backendApiDocument(),
+    pageDatesModule(),
     fumadocsMdx({
       globalOptions: {
         mdxOptions: {

@@ -1,0 +1,440 @@
+---
+title: Creating a survey
+description: Build a survey from instruction, question, form, timer and completion steps, branch it with navigation rules and collect the results.
+---
+
+A survey in Research Package is a task that holds a list of steps. This tutorial creates the steps and the answer formats of a survey, combines them in a task, shows the task on screen and reads the results. It ends with navigation rules that skip steps based on earlier answers.
+
+<Callout type="info">
+
+This tutorial presents some of the answer formats and shows how to combine questions on one screen with a form step. For all answer formats, see [Answer formats](/docs/flutter-plugins/research-package/answer-formats).
+
+</Callout>
+
+## Domain model
+
+Research Package models a survey with three kinds of objects:
+
+- **Task:** the survey itself, an [`RPOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPOrderedTask-class.html) that holds a list of steps. A navigable survey is an [`RPNavigableOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPNavigableOrderedTask-class.html).
+- **Step:** one screen of the survey. The questions are [`RPQuestionStep`](https://pub.dev/documentation/research_package/latest/model/RPQuestionStep-class.html) objects.
+- **Result:** what a step returns. The results of a run are saved in one [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html).
+
+For the classes and their parameters, see [Tasks and steps](/docs/flutter-plugins/research-package/tasks-and-steps) and the [API reference](https://pub.dev/documentation/research_package/latest/). The [survey examples of the example app](https://github.com/carp-dk/research.package/tree/master/example/lib/research_package_objects) show more ways to create surveys.
+
+## Create the steps
+
+A survey is a list of steps. The next sections create one step of each type that a survey uses.
+
+### Instruction step
+
+An [`RPInstructionStep`](https://pub.dev/documentation/research_package/latest/model/RPInstructionStep-class.html) gives the participant an instruction at the beginning of a survey or between questions. It can also put the questions in context or show a footnote. To create one:
+
+```dart
+RPInstructionStep instructionStep = RPInstructionStep(
+  identifier: "instructionID",
+  title: "Instructions",
+  detailText:
+      "For the upcoming questions choose the answer closest to how you feel",
+  footnote: "(1) Important footnote",
+  imagePath: "assets/images/waving-hand.png",
+  text:
+      "Please indicate for each of the five statements which is closest to how you have been feeling over the last two weeks. Notice that higher numbers mean better well-being.",
+);
+```
+
+An instruction step with a **Learn more** link looks like this:
+
+![iOS survey instruction step with the text "Please fill out this questionnaire!", a Learn more link and a NEXT button](/images/research-package/survey-instruction-step.png)
+
+### Question step
+
+An [`RPQuestionStep`](https://pub.dev/documentation/research_package/latest/model/RPQuestionStep-class.html) is a generic step that needs an [`RPAnswerFormat`](https://pub.dev/documentation/research_package/latest/model/RPAnswerFormat-class.html). The answer format decides what kind of question the step presents, and a survey can have as many question steps as it needs. The section on [answer formats](#define-the-answer-formats) sets up three of the seven formats.
+
+A question step that asks about smoking, with a yes or no answer:
+
+```dart
+List<RPChoice> yesNo = [
+  RPChoice(text: "Yes", value: 1),
+  RPChoice(text: "No", value: 0),
+];
+RPChoiceAnswerFormat yesNoAnswerFormat = RPChoiceAnswerFormat(
+  answerStyle: RPChoiceAnswerStyle.SingleChoice,
+  choices: yesNo,
+);
+RPQuestionStep smokingQuestionStep = RPQuestionStep(
+  identifier: "booleanQuestionStepID",
+  title: "Do you smoke?",
+  answerFormat: yesNoAnswerFormat,
+);
+```
+
+### Form step
+
+Some questions belong together as one logical block. An [`RPFormStep`](https://pub.dev/documentation/research_package/latest/model/RPFormStep-class.html) shows several question steps on one page, as a scrollable list. The form looks like this:
+
+![iOS survey form step titled "Questions about music" with a multiple choice, an integer and a date question on one page](/images/research-package/survey-form-step.png)
+
+To create a form step, first create the question steps that the page shows:
+
+```dart
+// Question 1
+RPQuestionStep instrumentChoiceQuestionStep = RPQuestionStep(
+  identifier: "instrumentChoiceQuestionStepID",
+  title: "Which instrument are you playing?",
+  answerFormat: instrumentsAnswerFormat,
+);
+// Question 2
+RPQuestionStep minutesQuestionStep = RPQuestionStep(
+  identifier: "minutesQuestionStepID",
+  title: "How many minutes do you spend practicing a week?",
+  answerFormat: minutesIntegerAnswerFormat,
+);
+// Question 3
+RPQuestionStep dateQuestionStep = RPQuestionStep(
+  identifier: "dateQuestionStepID",
+  title: "When did you last drink alcohol?",
+  answerFormat: dateAnswerFormat,
+);
+```
+
+Then add the question steps to the constructor of the form step as a list:
+
+```dart
+RPFormStep formStep = RPFormStep(
+  identifier: "formstepID",
+  questions: [instrumentChoiceQuestionStep, minutesQuestionStep, dateQuestionStep],
+  title: "Questions about music",
+);
+```
+
+<Callout type="info" title="Form answer format">
+
+Every question step has an answer format, but a form step embeds several questions. Research Package therefore has a special answer format, [`RPFormAnswerFormat`](https://pub.dev/documentation/research_package/latest/model/RPFormAnswerFormat-class.html), which is the only one that a form step accepts. The constructor of the form step sets it, so you do not pass it.
+
+</Callout>
+
+For the parameters and the behavior of a form, see [Form step](/docs/flutter-plugins/research-package/tasks-and-steps#form-step).
+
+### Completion step
+
+A completion step is not mandatory, but appending one to the steps tells the participant that the survey is finished. To create an [`RPCompletionStep`](https://pub.dev/documentation/research_package/latest/model/RPCompletionStep-class.html):
+
+```dart
+RPCompletionStep completionStep = RPCompletionStep(
+  identifier: "completionID",
+  title: "Finished",
+  text: "Thank you for filling out the survey!",
+);
+```
+
+### Timer step
+
+An [`RPTimerStep`](https://pub.dev/documentation/research_package/latest/model/RPTimerStep-class.html) makes the participant wait for a set time before the survey continues. The screen shows a timer in the middle, along with a message that says why the timer is there. With `playSound: true`, the step plays a sound when the timer completes.
+
+Use a timer step, for example, when the participant must remember certain things about their day. Together with [`cognition_package`](https://pub.dev/packages/cognition_package), it can also be the timeout between two recall tasks. To create a timer step:
+
+```dart
+RPTimerStep timerStep = RPTimerStep(
+  identifier: 'RPTimerStepID',
+  timeout: Duration(seconds: 60),
+  title:
+      "Please think for 1 minute about how your day was and note it down in the next step",
+  playSound: true,
+);
+```
+
+The sound comes from your app: add `assets/audio/RPTimerStepSound.mp3` as described in [Add media and sound assets](/docs/flutter-plugins/research-package/installation#add-media-and-sound-assets). A timer step looks like this in an app:
+
+![iOS survey timer step with the text "Please think for 1 minute about how your day was and note it down in the next step" above a 00:09 countdown](/images/research-package/survey-timer-step.png)
+
+## Define the answer formats
+
+Each question step takes one answer format. This section sets up three of the seven formats. For the others, see [Answer formats](/docs/flutter-plugins/research-package/answer-formats).
+
+### Single choice
+
+To create a single choice question, first set up the answer format with a list of [`RPChoice`](https://pub.dev/documentation/research_package/latest/model/RPChoice-class.html) objects and the answer style. A choice has a `text`, which the participant sees, and a `value`, which the app can use for other purposes. The result saves both. A single choice question lets the participant pick one option from a set, and it looks like this:
+
+![iOS single choice question "I have felt cheerful and in good spirits" with six options and Most of the time selected](/images/research-package/survey-single-choice.png)
+
+First create the list of choices:
+
+```dart
+// First create the list of choices
+List<RPChoice> choices = [
+  RPChoice(text: "All of the time", value: 5),
+  RPChoice(text: "Most of the time", value: 4),
+  RPChoice(text: "More than half of the time", value: 3),
+  RPChoice(text: "Less than half of the time", value: 2),
+  RPChoice(text: "Some of the time", value: 1),
+  RPChoice(text: "At no time", value: 0),
+];
+```
+
+Then pass the choices to the constructor of a choice answer format:
+
+```dart
+// Pass the list of choices to the answer format constructor
+RPChoiceAnswerFormat myAnswerFormat = RPChoiceAnswerFormat(
+  answerStyle: RPChoiceAnswerStyle.SingleChoice,
+  choices: choices,
+);
+```
+
+Finally create the question step with the answer format:
+
+```dart
+RPQuestionStep myQuestionStep = RPQuestionStep(
+  identifier: "questionStepID",
+  title: "I have felt cheerful and in good spirits",
+  answerFormat: myAnswerFormat,
+);
+```
+
+### Multiple choice
+
+A multiple choice question works like a single choice question, except that the participant may select more than one option. The hint below the title changes to say so. A multiple choice question looks like this:
+
+![iOS multiple choice question "What makes you happy?" with Watching movies, Family and friends and Reading checked](/images/research-package/survey-multiple-choice.png)
+
+Create the choices as for a single choice, and pass them to the constructor of the [`RPChoiceAnswerFormat`](https://pub.dev/documentation/research_package/latest/model/RPChoiceAnswerFormat-class.html) with the multiple choice [`RPChoiceAnswerStyle`](https://pub.dev/documentation/research_package/latest/model/RPChoiceAnswerStyle.html):
+
+```dart
+// Pass the list of choices to the answer format constructor
+RPChoiceAnswerFormat multipleChoiceAnswerFormat = RPChoiceAnswerFormat(
+  answerStyle: RPChoiceAnswerStyle.MultipleChoice,
+  choices: choices,
+);
+```
+
+### Integer
+
+With an integer answer format, the participant enters a whole number in a predefined range. A suffix shows the unit of the number, such as kg, years or cm. An integer question looks like this:
+
+![iOS integer question "What is your weight?" with 80 typed in the field and the suffix KG](/images/research-package/survey-integer-answer.png)
+
+Give the constructor of the [`RPIntegerAnswerFormat`](https://pub.dev/documentation/research_package/latest/model/RPIntegerAnswerFormat-class.html) the lower limit, the upper limit and the suffix:
+
+```dart
+RPIntegerAnswerFormat weightIntegerAnswerFormat =
+    RPIntegerAnswerFormat(minValue: 0, maxValue: 200, suffix: "KG");
+```
+
+Research Package checks that the input is a whole number between the limits, and lets the participant continue only when it is.
+
+## Make a question optional
+
+A question that is not crucial for the survey can be optional. Set the `optional` parameter of an `RPQuestionStep` or an `RPFormStep` to `true`. On a question step, the screen then shows **Skip this question** below the question, which the participant taps to move on without answering. A form step shows **Skip these questions** instead.
+
+The result of a skipped question has the answer `null`. An optional slider question looks like this:
+
+![iOS slider question "What did you pay for insulin?" with $40.0 paid selected and a Skip this question link](/images/research-package/survey-optional-question.png)
+
+## Add a free-text choice
+
+An `RPChoice` with `isFreeText: true` lets the participant type a custom string into the choice. Use it for questions where the predefined answers are not enough. The `text` of the choice becomes the hint of the text field, as in this choice:
+
+```dart
+RPChoice(text: "Your input", value: 6, isFreeText: true),
+```
+
+In this example, the participant typed "Watching movies" as an answer:
+
+![iOS multiple choice question "What makes you happy?" with the free-text choice filled in with Watching movies and checked](/images/research-package/survey-multiple-choice.png)
+
+A free-text choice stores the typed text in the task, so build a new task for each run. See [Choice](/docs/flutter-plugins/research-package/answer-formats#choice).
+
+## Create the survey task
+
+With the steps created, create the task of the survey: an [`RPOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPOrderedTask-class.html) or an `RPNavigableOrderedTask` with the list of steps:
+
+```dart
+RPOrderedTask linearSurveyTask = RPOrderedTask(
+  identifier: "surveyTaskID",
+  steps: [
+    instructionStep,
+    formStep,
+    smokingQuestionStep,
+    additionalInfoQuestionStep,
+    completionStep,
+  ],
+);
+```
+
+### `closeAfterFinished`
+
+`RPOrderedTask` and `RPNavigableOrderedTask` both have the parameter `closeAfterFinished`. When it is `false`, the route of your `RPUITask` runs your `onSubmit` callback and does **not** call `Navigator.pop()` by itself. With the default `true`, the route is popped, and the app returns to the previous route in the stack. See [Finish a task](/docs/flutter-plugins/research-package/running-tasks#finish-a-task).
+
+## Present the task
+
+The UI library of Research Package presents the task. [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html) shows the task based on the step objects in it, and it collects the results, as the section on [collecting the results](#collect-the-results) describes. The widget returns a full-screen [`Scaffold`](https://api.flutter.dev/flutter/material/Scaffold-class.html), so create a route that returns an `RPUITask`, and navigate to this route. The minimum example is:
+
+```dart
+class SurveyTaskRoute extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return RPUITask(
+      task: surveyTask,
+      onSubmit: (result) {
+        // your code
+      },
+      onCancel: (RPTaskResult? result) {
+        // your code
+      },
+    );
+  }
+}
+```
+
+See [Running tasks](/docs/flutter-plugins/research-package/running-tasks) for the parameters and the bars of `RPUITask`.
+
+## Collect the results
+
+When the participant completes a step that records something, it produces a result object. A question step produces an [`RPStepResult`](https://pub.dev/documentation/research_package/latest/model/RPStepResult-class.html), and `RPUITask` stores each result in the `RPTaskResult` of the run as soon as the participant answers.
+
+Every result extends [`RPResult`](https://pub.dev/documentation/research_package/latest/model/RPResult-class.html). It has an `identifier`, which is the identifier of the step or task that produced it, and a `startDate` and an `endDate` with the time when the step or task started and finished. Some results do not set every date; see [Timestamps](/docs/flutter-plugins/research-package/results#timestamps). The result hierarchy mirrors the hierarchy of tasks and steps.
+
+To gather the results of a task, pass a callback function to the `onSubmit` parameter of `RPUITask`. The widget calls it when the participant finishes the last step of the task, with the `RPTaskResult` as a parameter. This function prints the identifier of the result:
+
+```dart
+void resultCallback(RPTaskResult result) {
+  // Do anything with the result
+  print(result.identifier);
+}
+```
+
+Pass the function to the widget when you construct it:
+
+```dart
+Widget build(BuildContext context) {
+  return RPUITask(
+    task: surveyTask,
+    onSubmit: resultCallback,
+  );
+}
+```
+
+`RPUITask` also has an `onCancel` callback, which is optional. It runs when the participant cancels the task instead of completing it. The callback takes a nullable `RPTaskResult`, a partial result that shows how much the app collected before the cancellation:
+
+```dart
+Widget build(BuildContext context) {
+  return RPUITask(
+    task: surveyTask,
+    onSubmit: resultCallback,
+    onCancel: (RPTaskResult? result) {
+      if (result == null) {
+        print("No result");
+      } else
+        print(result);
+    },
+  );
+}
+```
+
+For the result classes, the answer values and the JSON format, see [Results](/docs/flutter-plugins/research-package/results).
+
+## Branch the survey
+
+An `RPNavigableOrderedTask` is the second task type. Use it when the participant does not need to go through all questions. The navigation follows the navigation rules that you add to steps, and a step without a rule continues with the next step in the list. For the rules and their limits, see [Branching](/docs/flutter-plugins/research-package/branching).
+
+### `RPStepReorganizerRule`
+
+[`RPStepReorganizerRule`](https://pub.dev/documentation/research_package/latest/model/RPStepReorganizerRule-class.html) keeps only the later steps that the answer maps to in its `reorderingMap`, and removes the other later steps. This rule maps each answer value to the instruction step A, B, C or D:
+
+```dart
+RPStepReorganizerRule alphabetReorganizerRule = RPStepReorganizerRule(
+  reorderingMap: {
+    3: instructionStepD.identifier,
+    2: instructionStepC.identifier,
+    1: instructionStepB.identifier,
+    0: instructionStepA.identifier,
+  },
+);
+```
+
+Attach the rule to the question step with `setNavigationRuleForTriggerStepIdentifier`, as [Add the rules to the task](#add-the-rules-to-the-task) shows. In the next example, the participant answers B. The rule removes the steps A, C and D, and the survey ends after step B, because no other step is left:
+
+![Reorganizer rule: the question Go to A, B, C or D? with arrows to steps A, B, C and D, where the answer B keeps step B and crosses out steps A, C and D](/images/research-package/navigation-reorganizer-rule.png)
+
+In the diagram:
+
+- The question "Go to A, B, C or D?" has one arrow for each answer.
+- The answer B follows the green arrow to step B, which stays in the survey.
+- The steps A, C and D are crossed out, which means that the rule removed them.
+
+### `RPStepJumpRule`
+
+[`RPStepJumpRule`](https://pub.dev/documentation/research_package/latest/model/RPStepJumpRule-class.html) jumps from the current step to any other step of the survey, depending on the answer to the question. The value of the selected `RPChoice` maps to the identifier of the step to jump to. This rule jumps to the instruction step A, B, C or D, depending on the answer value:
+
+```dart
+RPStepJumpRule rpStepJumpRule = RPStepJumpRule(
+  answerMap: {
+    3: instructionStepD.identifier,
+    2: instructionStepC.identifier,
+    1: instructionStepB.identifier,
+    0: instructionStepA.identifier,
+  },
+);
+```
+
+The rule does not remove other steps. When the survey jumps to step A and the steps B, C and D come later in the list, the participant sees them too, unless the survey avoids them. A jump to step D avoids all other instruction steps.
+
+When the map has no entry for the selected answer, the survey continues with the next question in the list.
+
+In the next example, the participant selected B. The survey skips step A, but not the steps C and D:
+
+![Jump rule: the question Go to A, B, C or D? with arrows to steps A, B, C and D, where the answer B skips step A and continues through steps B, C and D](/images/research-package/navigation-jump-rule.png)
+
+In the diagram:
+
+- The answer B follows the green arrow to step B.
+- Step A is crossed out, because the jump skipped it.
+- The survey continues from step B with steps C and D, in list order.
+
+### `RPDirectStepNavigationRule`
+
+[`RPDirectStepNavigationRule`](https://pub.dev/documentation/research_package/latest/model/RPDirectStepNavigationRule-class.html) jumps unconditionally to another step instead of the next step in the list. The next example continues the jump rule example: the survey jumps from step B to a new question. It skips the steps C and D, which are not necessary after step B.
+
+![Direct step rule: the question Go to A, B, C or D? with the answer B crossing out steps A, C and D, and a rule arrow from step B to a New question](/images/research-package/navigation-direct-rule.png)
+
+In the diagram:
+
+- The answer B leads to step B, and the jump rule skips step A.
+- The `RPDirectStepNavigationRule` arrow leads from step B to the new question.
+- The steps C and D are crossed out, because the survey does not show them.
+
+To create the rule, give it the identifier of the destination step:
+
+```dart
+RPDirectStepNavigationRule navigateToNextQuestion =
+    RPDirectStepNavigationRule(
+      destinationStepIdentifier: alphabetQuestionStep2.identifier,
+    );
+```
+
+The next section attaches the rule to the step that it leaves.
+
+### Add the rules to the task
+
+To add the rules to the task, call [`setNavigationRuleForTriggerStepIdentifier`](https://pub.dev/documentation/research_package/latest/model/RPNavigableOrderedTask/setNavigationRuleForTriggerStepIdentifier.html) for the step that each rule belongs to. The method takes the rule and the identifier of the step where the rule applies, which gives the navigation a "from" and a "to". In this code, `rpStepJumpRule` applies to `alphabetQuestionStep`, and `navigateToNextQuestion` applies to `instructionStepB`:
+
+```dart
+RPNavigableOrderedTask navigableSurveyTaskRPDirectStepNavigationRule =
+    RPNavigableOrderedTask(
+  identifier: "NavigableTaskID",
+  steps: [
+    alphabetQuestionStep,
+    instructionStepA,
+    instructionStepB,
+    instructionStepC,
+    instructionStepD,
+    alphabetQuestionStep2,
+  ],
+)
+      ..setNavigationRuleForTriggerStepIdentifier(
+          rpStepJumpRule, alphabetQuestionStep.identifier)
+      ..setNavigationRuleForTriggerStepIdentifier(
+          navigateToNextQuestion, instructionStepB.identifier);
+```
+
+To save the rules as JSON, see [Navigation rules in JSON](/docs/flutter-plugins/research-package/branching#navigation-rules-in-json).

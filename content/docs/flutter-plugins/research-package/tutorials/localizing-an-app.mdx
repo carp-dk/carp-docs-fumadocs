@@ -1,0 +1,276 @@
+---
+title: Localizing an app
+description: Translate your own app with RPLocalizations, add a language that the package lacks and load translations from other sources than asset files.
+---
+
+Research Package supports **localization**: showing an app in different languages. This tutorial walks through three ways to use it, with examples from the [example app](https://github.com/carp-dk/research.package/tree/master/example) of the package. Run the example app while you read.
+
+The tutorial shows how to:
+
+- use `RPLocalizations` to translate your own app;
+- support a language that the package does not include;
+- load translations from other sources than asset files.
+
+For the format of the translation files, the keys of the package and the plural forms, see [Localization](/docs/flutter-plugins/research-package/localization).
+
+## Translate your own app
+
+Research Package comes with built-in translations of its own texts, in seven languages. It can also translate texts in your own app, outside Research Package.
+
+The [`RPLocalizations`](https://pub.dev/documentation/research_package/latest/ui/RPLocalizations-class.html) class translates texts. Call its `translate()` method on the localizations of the current context:
+
+```dart
+RPLocalizations.of(context)!.translate('key');
+```
+
+Use this statement in every UI element that needs a translation, as the example app does:
+
+```dart
+class _MyHomePageState extends State<MyHomePage> {
+  @override
+  Widget build(BuildContext context) {
+    RPLocalizations locale = RPLocalizations.of(context)!;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("Research Package Demo"),
+      ),
+      body: Container(
+        padding: EdgeInsets.all(8),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 50, horizontal: 8),
+                child: Text(
+                  locale.translate("app_info"),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18),
+                ),
+              ),
+              // ... the rest of the column
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+The first statement of `build()` looks up the current localizations with a static call on `RPLocalizations`. The `Text` widget then translates the text with the key `app_info` into the current locale.
+
+Put the translations of your app in the language JSON files in the `assets/lang/` folder. The app works in each language that its `supportedLocales` list names, even when the files do not translate every key.
+
+Configure the languages as part of the `MaterialApp` setup, as in the normal Flutter localization:
+
+```dart
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      supportedLocales: [
+        Locale('en'),
+        Locale('da'),
+        Locale('fr'),
+      ],
+      localizationsDelegates: [
+        // Research Package translations - supports translation of both the
+        // RP-specific text as well as app-specific text.
+        //  - translations of the RP text is part of the RP Flutter package
+        //  - the translations of app text is located in the 'assets/lang/' folder
+        //  - the translations of informed consent and surveys are part of the
+        //    app text and also included in the 'assets/lang/' files
+        //  - note that only some text is translated -- illustrates that RP
+        //    works both with and without translation.
+        RPLocalizations.delegate,
+
+        // Built-in localization of basic text for Cupertino widgets
+        GlobalCupertinoLocalizations.delegate,
+        // Built-in localization of basic text for Material widgets
+        GlobalMaterialLocalizations.delegate,
+        // Built-in localization for text direction LTR/RTL
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      // Returns a locale which will be used by the app
+      localeResolutionCallback: (locale, supportedLocales) {
+        // Check if the current device locale is supported
+        for (var supportedLocale in supportedLocales) {
+          if (supportedLocale.languageCode == locale!.languageCode) {
+            return supportedLocale;
+          }
+        }
+        // if the locale of the device is not supported, use the first one
+        // from the list (English, in this case).
+        return supportedLocales.first;
+      },
+      theme: ThemeData.light(),
+      darkTheme: ThemeData.dark(),
+      title: 'Research Package Demo',
+      home: MyHomePage(),
+      debugShowCheckedModeBanner: false,
+    );
+  }
+}
+```
+
+In this configuration:
+
+- `supportedLocales` lists the languages of the app.
+- `RPLocalizations.delegate` loads the built-in translations of the package and the translations of your app from the JSON files in your assets.
+- The rest is the standard Flutter localization setup, including the fallback to English when the app does not support a locale.
+
+Finally, add the language files as assets in `pubspec.yaml`:
+
+```yaml title="pubspec.yaml"
+# The following section is specific to Flutter.
+flutter:
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # To add assets to your application, add them to this section
+  assets:
+    - assets/images/
+    - assets/lang/
+```
+
+<Callout type="warning" title="Files for every language">
+
+Add a file to `assets/lang/` for every language in `supportedLocales`. When the file for the current language is missing, `RPLocalizations.delegate` fails to load, and the app does not show its first screen. See [Write translation files](/docs/flutter-plugins/research-package/localization#write-translation-files).
+
+</Callout>
+
+## Support a new language
+
+Localization in Research Package has two parts: the texts of the package and the texts of your app. Each part has its own language files, named `<language_code>.json`. The language files of the package are in the `assets/lang/` folder of the package, and the language files of an app are in the `assets/lang/` folder of the app. The example app is such an app:
+
+<Files>
+<Folder name="research.package" defaultOpen>
+<Folder name="assets" defaultOpen>
+<Folder name="lang" defaultOpen>
+<File name="da.json" />
+<File name="en.json" />
+<File name="es.json" />
+<File name="fr.json" />
+<File name="hu.json" />
+<File name="pt.json" />
+<File name="zh.json" />
+</Folder>
+</Folder>
+<Folder name="example" defaultOpen>
+<Folder name="assets" defaultOpen>
+<Folder name="lang" defaultOpen>
+<File name="da.json" />
+<File name="en.json" />
+<File name="es.json" />
+<File name="fr.json" />
+</Folder>
+</Folder>
+</Folder>
+</Folder>
+</Files>
+
+The language files of the package hold the translations of the texts that Research Package shows, as key and value pairs. This is the beginning of its English file:
+
+```json title="assets/lang/en.json"
+{
+  "CANCEL": "CANCEL",
+  "NEXT": "NEXT",
+  "BACK": "BACK",
+  "AGREE": "AGREE",
+  "CONTINUE": "CONTINUE",
+  "DISAGREE": "DISAGREE",
+  "NO": "NO",
+  "YES": "YES",
+  "LEAVE": "LEAVE",
+  "SEE_SUMMARY": "SEE SUMMARY",
+  "GET_STARTED": "GET STARTED",
+  "DONE": "DONE"
+}
+```
+
+The language files of your app hold the translations of the texts of your app, as described above. For the keys of the package, see [Change the package texts](/docs/flutter-plugins/research-package/localization#change-the-package-texts).
+
+To support a language that the package does not include, such as German, you have two options:
+
+- **Make a pull request:** create a JSON file with the translation for the locale, and add it to the `assets/lang/` folder of the package as a [pull request](https://github.com/carp-dk/research.package/pulls). The maintainers prefer this option, because every user of the package benefits from your translations.
+- **Add the keys to your app:** add the key and value pairs that the package uses, with your translations, to the JSON files of your app. The package looks up its texts in these files too.
+
+With the second option, translate every key of the package. For a language that the package does not include, a package text without a translation shows its key, such as `learn_more`. See [Add a language](/docs/flutter-plugins/research-package/localization#add-a-language).
+
+## Load translations from other sources
+
+The methods above load translations from asset files, in the package and in your app. Research Package can also load translations in other ways, with **localization loaders**. [`LocalizationLoader`](https://pub.dev/documentation/research_package/latest/ui/LocalizationLoader-class.html) is the abstract interface for a loader, which mainly specifies how to load the translations for a locale.
+
+The package comes with two loaders:
+
+- [`AssetLocalizationLoader`](https://pub.dev/documentation/research_package/latest/ui/AssetLocalizationLoader-class.html) loads the language files from the assets of your app.
+- [`MapLocalizationLoader`](https://pub.dev/documentation/research_package/latest/ui/MapLocalizationLoader-class.html) is a simple in-memory loader that is based on a map. It illustrates how to implement a loader.
+
+Pass the loaders to an `RPLocalizationsDelegate` in `localizationsDelegates`, in place of `RPLocalizations.delegate`. Compare this code with the code above, which does not use the map loader:
+
+```dart
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      supportedLocales: [
+        Locale('en'),
+        Locale('da'),
+        Locale('fr'),
+      ],
+      localizationsDelegates: [
+        // Research Package translations - supports translation of both;
+        //  - the RP-specific text
+        //  - app-specific text using the [AssetLocalizationLoader]
+        //  - a map-based localization loader [MapLocalizationLoader]
+        RPLocalizationsDelegate(
+          loaders: [
+            AssetLocalizationLoader(),
+            MapLocalizationLoader({
+              'en': {'app_name': 'Research Package Demo'},
+              'da': {'app_name': 'Research Package Demonstration'},
+              'fr': {'app_name': 'Démonstration de Research Package'},
+            }),
+          ],
+        ),
+
+        // Built-in localization of basic text for Cupertino widgets
+        GlobalCupertinoLocalizations.delegate,
+        // Built-in localization of basic text for Material widgets
+        GlobalMaterialLocalizations.delegate,
+        // Built-in localization for text direction LTR/RTL
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      // Returns a locale which will be used by the app
+      localeResolutionCallback: (locale, supportedLocales) {
+        // Check if the current device locale is supported
+        for (var supportedLocale in supportedLocales) {
+          if (supportedLocale.languageCode == locale!.languageCode) {
+            return supportedLocale;
+          }
+        }
+        // if the locale of the device is not supported, use the first one
+        // from the list (English, in this case).
+        return supportedLocales.first;
+      },
+      theme: ThemeData.light(),
+      darkTheme: ThemeData.dark(),
+      title: 'Research Package Demo',
+      home: MyHomePage(),
+      debugShowCheckedModeBanner: false,
+    );
+  }
+}
+```
+
+To keep loading translation files from the assets of your app, also add the `AssetLocalizationLoader` to the list of loaders, as the first entry of the list does.
+
+You can create much more advanced loaders. For example, the CARP Studies app downloads translation files from the CARP Web Services (CAWS) backend while it runs. This allows an app to create and download surveys dynamically, with translations for each supported language.
+
+For the loaders, their order and `reload()`, see [Load translations from other sources](/docs/flutter-plugins/research-package/localization#load-translations-from-other-sources). To report a problem or suggest a change, use the [issue tracker](https://github.com/carp-dk/research.package/issues) or open a [pull request](https://github.com/carp-dk/research.package/pulls).

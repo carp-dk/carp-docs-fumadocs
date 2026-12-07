@@ -1,0 +1,113 @@
+---
+title: JSON tests
+description: Write tasks with cognitive tests as JSON, load them from an asset or a server, and export tasks and results.
+icon: Code
+---
+
+A task with cognitive tests serializes to JSON and loads back from it. With JSON, you change the tests of a study without a new app release, for example by loading the task from a server.
+
+Loading needs `CognitionPackage.ensureInitialized()`, which registers the test classes. The JSON format of the task, its steps and its results is the one of Research Package; see [JSON surveys](/docs/flutter-plugins/research-package/json).
+
+## JSON format
+
+Each test is an object whose `__type` names its class. This task has two tests and a completion step:
+
+```json title="assets/tasks/attention.json"
+{
+  "__type": "RPOrderedTask",
+  "identifier": "attentionTests",
+  "closeAfterFinished": true,
+  "steps": [
+    {
+      "__type": "RPFlankerActivity",
+      "identifier": "flanker",
+      "title": "RPActivityStep",
+      "optional": false,
+      "includeInstructions": true,
+      "includeResults": true,
+      "lengthOfTest": 45,
+      "numberOfCards": 10
+    },
+    {
+      "__type": "RPTrailMakingActivity",
+      "identifier": "trails",
+      "title": "RPActivityStep",
+      "optional": false,
+      "includeInstructions": true,
+      "includeResults": false,
+      "trailType": "B"
+    },
+    {
+      "__type": "RPCompletionStep",
+      "identifier": "done",
+      "title": "Done",
+      "text": "Thank you.",
+      "optional": false
+    }
+  ]
+}
+```
+
+## Required keys
+
+A test needs these keys in addition to the parameters of its class:
+
+| Key | Required | Description |
+| --- | --- | --- |
+| `__type` | Yes | The class of the test, such as `RPFlankerActivity`. See [Cognitive tests](/docs/flutter-plugins/cognition-package/tests). |
+| `identifier` | Yes | Identifies the step and its result. |
+| `title` | Yes | Any text. The tests do not show it, and `RPActivityStep` is the value that serialization writes. |
+| `optional` | Yes | `false`. |
+| `includeInstructions` | No | Default `true`. |
+| `includeResults` | No | Default `true`. |
+
+The parameters of a test get their defaults when they are missing. Two values have a form of their own in JSON:
+
+- `trackingSpeed` of Multiple object tracking is a number of microseconds: `5000000` is 5 seconds;
+- `trailType` of Trail making is `"A"` or `"B"`.
+
+## Load a task
+
+Load a task from an asset with `RPOrderedTask.fromJson()`:
+
+```dart
+import 'dart:convert';
+
+import 'package:cognition_package/cognition_package.dart';
+import 'package:flutter/services.dart';
+import 'package:research_package/research_package.dart';
+
+Future<RPOrderedTask> loadTask(String assetPath) async {
+  CognitionPackage.ensureInitialized();
+  final text = await rootBundle.loadString(assetPath);
+  return RPOrderedTask.fromJson(jsonDecode(text) as Map<String, dynamic>);
+}
+```
+
+Declare the folder of the task files as an asset:
+
+```yaml title="pubspec.yaml"
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/lang/
+    - assets/tasks/ # [!code ++]
+```
+
+To load a task from a server, decode the body of the response with `jsonDecode()` and pass the map to `RPOrderedTask.fromJson()`. Some objects of a task change while it runs, so create a new task from the JSON for each run.
+
+A mistake in the JSON throws when the task loads:
+
+| Mistake | Error |
+| --- | --- |
+| A `__type` that is missing, misspelled or not registered | `SerializationException` |
+| A required key that is missing, or a value of the wrong type | `TypeError` |
+| A `trailType` that is not `"A"` or `"B"` | `ArgumentError` |
+
+Load each task file in a unit test, so that a mistake shows before a participant opens the task.
+
+## Export tasks and results
+
+`jsonEncode()` from `dart:convert` turns a task or a result into JSON, because every model class has a `toJson()` method. The output holds every key, also the ones with default values. Loading the output gives the same task again, so a task built in Dart is a good start for a JSON file.
+
+In `onSubmit`, `jsonEncode(result)` stores the result of a run. `RPTaskResult.fromJson()` reads it back after `CognitionPackage.ensureInitialized()`. For the keys of a test result, see [Results](/docs/flutter-plugins/cognition-package/results).

@@ -1,0 +1,175 @@
+---
+title: Cognitive tests
+description: The 14 tests of Cognition Package, what the participant does in each and the parameters that configure it.
+icon: Psychology
+---
+
+A **cognitive test** is a subclass of [`RPActivityStep`](https://pub.dev/documentation/research_package/latest/model/RPActivityStep-class.html) that draws an interactive test and reports its values. You use it in an `RPOrderedTask` like any other step. See [Activity steps](/docs/flutter-plugins/research-package/activity-steps) for how activity steps work.
+
+| Test | Class | Task |
+| --- | --- | --- |
+| [Multiple object tracking](#multiple-object-tracking) | `RPContinuousVisualTrackingActivity` | Follow moving target dots |
+| [Corsi block tapping](#corsi-block-tapping) | `RPCorsiBlockTappingActivity` | Repeat a sequence of tapped tiles |
+| [Verbal recognition memory](#verbal-recognition-memory) | `RPWordRecallActivity` | Recall words read aloud |
+| [Delayed recall](#delayed-recall) | `RPDelayedRecallActivity` | Recall the same words again |
+| [Flanker](#flanker) | `RPFlankerActivity` | Swipe in the direction of the middle arrow |
+| [Letter tapping](#letter-tapping) | `RPLetterTappingActivity` | Tap when the letter A is spoken |
+| [Paired associates learning](#paired-associates-learning) | `RPPairedAssociatesLearningActivity` | Match a figure to its hidden tile |
+| [Picture sequence memory](#picture-sequence-memory) | `RPPictureSequenceMemoryActivity` | Restore the positions of pictures |
+| [Rapid visual information processing](#rapid-visual-information-processing) | `RPRapidVisualInfoProcessingActivity` | Spot a target sequence in a stream of digits |
+| [Reaction time](#reaction-time) | `RPReactionTimeActivity` | Tap when the screen changes color |
+| [Stroop effect](#stroop-effect) | `RPStroopEffectActivity` | Tap the color of a word |
+| [Finger tapping](#finger-tapping) | `RPTappingActivity` | Tap two buttons as fast as possible |
+| [Trail making](#trail-making) | `RPTrailMakingActivity` | Connect boxes in order |
+| [Visual array change](#visual-array-change) | `RPVisualArrayChangeActivity` | Tell whether a shape changed color |
+
+## Test stages
+
+Each test has three stages, and two parameters of `RPActivityStep` turn the first and the last off:
+
+| Stage | What the participant sees | Parameter |
+| --- | --- | --- |
+| Instruction | How the test works, and a button that starts it. | `includeInstructions` (default `true`): the test starts at once when `false`. |
+| Test | The test itself. | None |
+| Result | The outcome, such as the number of correct swipes. | `includeResults` (default `true`): the screen reads "The test is done." when `false`. |
+
+The test records its result in both cases. Every test takes these parameters in addition to its own:
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `identifier` | `String` | Yes | — | Identifies the step and its result in the `RPTaskResult`. |
+| `includeInstructions` | `bool` | No | `true` | Whether the test shows its instructions first. |
+| `includeResults` | `bool` | No | `true` | Whether the test shows its outcome at the end. |
+
+The test parameters below set the length, the number of rounds and the content of a test. Time parameters are in seconds unless the table says otherwise.
+
+## Multiple object tracking
+
+The participant sees blue target dots among grey dots. When the participant presses start, the targets turn grey and all dots move. When the dots stop, the participant taps the dots that were blue. [`RPContinuousVisualTrackingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPContinuousVisualTrackingActivity-class.html) repeats this for several rounds.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `numberOfTests` | `int` | No | `3` | Number of rounds. |
+| `amountOfDots` | `int` | No | `5` | Number of distracting dots, in addition to the targets. |
+| `amountOfTargets` | `int` | No | `2` | Number of target dots. |
+| `dotSize` | `int` | No | `100` | Size of each dot in pixels. |
+| `trackingSpeed` | `Duration` | No | 5 seconds | How long the dots move in each round. |
+| `lengthOfTest` | `int` | No | `90` | Not used: the test ends after the last round. |
+
+## Corsi block tapping
+
+The participant sees nine tiles. The test highlights some tiles one at a time, and when the light at the top reads "Go", the participant taps the same tiles in the same order. [`RPCorsiBlockTappingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPCorsiBlockTappingActivity-class.html) starts with a short sequence and adds one tile after each correct answer. A wrong answer gives one more try with a new sequence of the same length, and a second wrong answer in a row ends the test.
+
+The test has no parameters of its own. Its result is the **Corsi span**: the length of the longest sequence the participant tapped correctly.
+
+## Verbal recognition memory
+
+The participant turns the sound on and hears five words read aloud, then writes the words recalled in any order. [`RPWordRecallActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPWordRecallActivity-class.html) runs two rounds with the same words: banana, icecream, violin, desk and green.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `90` | Not used: the test ends after the second round. |
+| `numberOfTests` | `int` | No | `3` | Not used: the test always runs two rounds. |
+
+The words are in English in every language. Use [Delayed recall](#delayed-recall) later in the same task to test whether the participant still remembers them.
+
+## Delayed recall
+
+The participant writes the words that they recalled in an earlier Verbal recognition memory test, without hearing them again. [`RPDelayedRecallActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPDelayedRecallActivity-class.html) uses the same five words and takes the same parameters as Verbal recognition memory, and it ignores `lengthOfTest` and `numberOfTests` as well.
+
+Place the step after an `RPWordRecallActivity` in the task. The test does not check that the earlier test ran, and it asks for the words in any case.
+
+## Flanker
+
+The participant sees cards that each show five arrows, and swipes each card in the direction of the middle arrow. The other arrows are only there to distract. [`RPFlankerActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPFlankerActivity-class.html) ends when the participant has swiped the last card or when the time is up.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `90` | Maximum length of the test. |
+| `numberOfCards` | `int` | No | `25` | Number of cards. |
+
+Each card is congruent or incongruent at random. In a congruent card, all five arrows point the same way, and in an incongruent card the four outer arrows point the other way. Cards answer left and right only.
+
+## Letter tapping
+
+The participant turns the sound on and hears a series of letters. The participant taps a button each time the letter A is spoken. [`RPLetterTappingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPLetterTappingActivity-class.html) counts an error for each A without a tap, for each tap on another letter and for each repeated tap on the same A.
+
+The test has no parameters of its own. The letters are in English in every language.
+
+## Paired associates learning
+
+The participant sees six tiles. The test reveals the figures that hide under some tiles one at a time, and then shows a figure in the middle. The participant taps the tile that hid that figure. [`RPPairedAssociatesLearningActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPPairedAssociatesLearningActivity-class.html) repeats a level after a mistake and ends when the participant finishes the last level or when the time is up.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `maxTestDuration` | `int` | No | `100` | Maximum length of the test. |
+
+## Picture sequence memory
+
+The participant memorizes the positions of pictures and presses a button, and the pictures change positions. The participant drags the pictures back to their original positions. [`RPPictureSequenceMemoryActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPPictureSequenceMemoryActivity-class.html) repeats this for several rounds.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `90` | Maximum length of the test. |
+| `numberOfTests` | `int` | No | `3` | Number of rounds. |
+| `numberOfPics` | `int` | No | `3` | Number of pictures in each round. |
+
+The test stores its pictures in the package, so it also runs offline.
+
+## Rapid visual information processing
+
+The participant sees a target sequence of digits, three by default, and then a stream of single digits, one at a time. The participant taps a button when the target sequence has appeared in the stream, in order. Other digits may appear in between. [`RPRapidVisualInfoProcessingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPRapidVisualInfoProcessingActivity-class.html) ends when the time is up.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `interval` | `int` | No | `9` | The stream shows the digits from 1 to this value. |
+| `lengthOfTest` | `int` | No | `90` | Length of the test. |
+| `sequence` | `List<int>` | No | `[3, 6, 9]` | The target sequence. |
+
+## Reaction time
+
+The participant taps the screen as fast as possible when it turns from blue to yellow. A tap before the change is a wrong tap. [`RPReactionTimeActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPReactionTimeActivity-class.html) reports the average reaction time in milliseconds.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `30` | Length of the test. |
+| `switchInterval` | `int` | No | `4` | The screen changes color after a random time of 1 to this many seconds. |
+
+## Stroop effect
+
+The participant sees a color name in a random color and taps the box that names the color of the word. For example, the participant taps the box that says GREEN when a green word appears. [`RPStroopEffectActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPStroopEffectActivity-class.html) shows one word after the other until the time is up, and counts a word without a tap as a mistake.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `40` | Length of the test. |
+| `displayTime` | `int` | No | `1000` | How long each word is on screen, in milliseconds. |
+| `delayTime` | `int` | No | `750` | The pause between two words, in milliseconds. |
+
+## Finger tapping
+
+The participant puts the phone on a flat surface and taps two buttons as often as possible with the index and middle finger. [`RPTappingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPTappingActivity-class.html) starts after a countdown of three seconds and reports the total number of taps.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lengthOfTest` | `int` | No | `30` | Length of the test after the countdown. |
+
+## Trail making
+
+The participant connects boxes by drawing lines between them, as fast as possible and with as few mistakes as possible. [`RPTrailMakingActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPTrailMakingActivity-class.html) offers two trails: `TrailType.A` connects the numbers in numerical order, starting at 1, and `TrailType.B` alternates between numbers and letters.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `trailType` | `TrailType` | No | `TrailType.A` | The trail: `TrailType.A` for numbers, or `TrailType.B` for numbers and letters. |
+
+## Visual array change
+
+The participant memorizes the colors of several shapes and presses start. The shapes change positions, and in each round the colors may also change. The participant answers whether any shape changed color (**Different**) or all shapes stayed the same (**Same**). [`RPVisualArrayChangeActivity`](https://pub.dev/documentation/cognition_package/latest/model/RPVisualArrayChangeActivity-class.html) repeats this for several rounds.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `numberOfShapes` | `int` | No | `3` | Number of shapes in each round. |
+| `lengthOfTest` | `int` | No | `90` | Maximum length of the test. |
+| `waitTime` | `int` | No | `2` | The pause after the shapes change positions and before the participant can answer, in seconds. |
+| `numberOfTests` | `int` | No | `3` | Number of rounds. |
+
+For what each test records, see [Results](/docs/flutter-plugins/cognition-package/results).

@@ -9,6 +9,7 @@
     "start": "vite preview",
     "preview": "vite preview",
     "types:check": "tsc --noEmit",
+    "page-dates": "bun scripts/page-dates.ts",
     "lint": "oxlint"
   },
   "dependencies": {

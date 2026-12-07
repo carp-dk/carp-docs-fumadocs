@@ -16,6 +16,8 @@ node_modules
 .tanstack
 
 .source
+# Page dates for the sitemap, made by the pipeline (bun run page-dates)
+.page-dates.json
 # Secrets: copy .env.example to .env.local
 .env
 .env*.local

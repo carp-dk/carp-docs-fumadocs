@@ -33,6 +33,7 @@ Pages are MDX files in `content/docs`, ordered by each folder's `meta.json`.
 | Mobile Sensing | `content/docs/mobile-sensing` | `carp_mobile_sensing` |
 | Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
+| Cognition Package | `content/docs/flutter-plugins/cognition-package` | `cognition_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
 | Context Sampling | `content/docs/sampling-packages/context` | `carp_context_package` |
@@ -98,6 +99,9 @@ section a `changelog.mdx` page.
   breadcrumbs (`src/routes/docs/$.tsx`).
 - Social images are 1200×630 PNGs generated per page at `/og/docs/<page>/image.png` (`src/lib/og.tsx`).
 - `/sitemap.xml` lists every page and `/robots.txt` points to it; both are written at build time.
+  A page's `lastmod` is the date of the last commit that changed its file (`src/lib/page-dates.ts`).
+  Pages generated from the OpenAPI document, changelog pages and uncommitted pages have none.
+- Each page's `.md` copy sends a `Link` header that names the HTML page as its canonical URL.
 - Absolute URLs use `https://docs.carp.dk`. Set `VITE_SITE_URL` to serve the docs from another domain.
 
 ## Deploy
@@ -107,7 +111,8 @@ The site runs as a Docker container behind `docs.carp.dk`.
 - `Dockerfile` makes a production build with Bun (minified, prerendered, with Brotli and gzip
   copies of the static files) and runs the self-contained Node server on port 3000. Docs pages are
   served from the prerendered HTML; build assets are cached for a year.
-- `.github/workflows/docker.yml` type-checks and lints, pushes the image to
+- `.github/workflows/docker.yml` type-checks and lints, writes `.page-dates.json` (`bun run page-dates`,
+  the sitemap's `lastmod` dates, which the image cannot read from git), pushes the image to
   `registry.carp.dk/carp/carp-docs-fumadocs` (`latest` on every push to `main`, `1.2.3` and `1.2`
   for version tags, and a `sha-…` tag for every build), then redeploys the `docs` stack on
   `https://test.carp.dk/portainer` through the Portainer API. Pull requests only build.

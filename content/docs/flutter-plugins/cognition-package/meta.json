@@ -1,0 +1,7 @@
+{
+  "title": "Cognition Package",
+  "description": "cognition_package",
+  "icon": "Psychology",
+  "root": true,
+  "pages": ["index", "installation", "quickstart", "---Concepts---", "tests", "results", "---Guides---", "tutorials", "localization", "json", "---Reference---", "copyright", "changelog", "---Links---", "[pub.dev](https://pub.dev/packages/cognition_package)", "[API reference](https://pub.dev/documentation/cognition_package/latest/)", "[GitHub](https://github.com/carp-dk/cognition_package)"]
+}

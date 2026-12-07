@@ -1,0 +1,139 @@
+---
+title: Creating cognitive tests
+description: Build a cognitive assessment from tests and other steps, show it with RPUITask and collect the results.
+---
+
+This tutorial builds a cognitive assessment. You create the objects of a test, show the test on a screen, combine several tests in one assessment and collect the results. It uses the Multiple object tracking test as the example.
+
+For all the tests, their parameters and what each one does, see [Cognitive tests](/docs/flutter-plugins/cognition-package/tests).
+
+## Task, steps and results
+
+Cognition Package builds on [Research Package](/docs/flutter-plugins/research-package), so read [Tasks and steps](/docs/flutter-plugins/research-package/tasks-and-steps) first. Research Package describes a survey or an assessment as a **task**: a list of **steps**, where each step returns a **result**.
+
+In the API, the task is an [`RPOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPOrderedTask-class.html) and the steps are [`RPStep`](https://pub.dev/documentation/research_package/latest/model/RPStep-class.html) objects. The results are saved in an [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html). An [`RPNavigableOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPNavigableOrderedTask-class.html) adds navigation rules; see [Branching](/docs/flutter-plugins/research-package/branching).
+
+## Create a test step
+
+A cognitive test is a new type of step: an **activity step**. You use it in a task like any other step, so you can write your own instructions for a test and combine the test with questions or any other flow that you need.
+
+An activity step has three stages: instruction, test and result. Each test has optional parameters to leave out the instructions and the result screen, and its own parameters that configure the test. See [Test stages](/docs/flutter-plugins/cognition-package/tests#test-stages).
+
+Creating an activity step is similar to creating a survey question. This Multiple object tracking test runs three rounds with 15 distracting dots and leaves out the result screen:
+
+```dart
+final continuousVisualTracking = RPContinuousVisualTrackingActivity(
+  identifier: 'ContinuousVisualTracking step ID',
+  numberOfTests: 3,
+  amountOfDots: 15,
+  dotSize: 40,
+  trackingSpeed: const Duration(seconds: 5),
+  includeResults: false,
+);
+```
+
+## Put the test in a task
+
+Combine the test with an instruction step and a completion step in an `RPOrderedTask`, in the same way that you combine questions:
+
+```dart
+final instructionStep = RPInstructionStep(
+  identifier: 'instructionID',
+  title: 'Attention test',
+  text: 'Sit down and hold the phone in one hand.',
+);
+
+final completionStep = RPCompletionStep(
+  identifier: 'completionID',
+  title: 'Finished',
+  text: 'Thank you for taking the test.',
+);
+
+final cognitiveTask = RPOrderedTask(
+  identifier: 'cognitiveTaskID',
+  steps: [
+    instructionStep,
+    continuousVisualTracking,
+    completionStep,
+  ],
+);
+```
+
+## Present the task
+
+Show the task with an [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html). It recognizes the activity step and shows the UI of the test: an `RPUIActivityStep` with a body of `RPUIContinuousVisualTrackingActivityBody`. The widget fills the whole screen, so show it on a route:
+
+```dart
+class CognitionPage extends StatelessWidget {
+  const CognitionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => RPUITask(
+    task: cognitiveTask,
+    onSubmit: (RPTaskResult result) {
+      // collect the result, see the next sections
+    },
+  );
+}
+```
+
+Navigate to the route when the participant starts the assessment. The recording shows the Multiple object tracking test while it runs:
+
+![iPhone showing the Multiple Object Tracking instructions with grey dots, a blue target dot and a Ready button](/images/cognition-package/multiple-object-tracking-demo.gif)
+
+The test in the recording has these parameters:
+
+| Parameter | Value | Effect |
+| --- | --- | --- |
+| `numberOfTests` | `3` | The test runs three rounds. |
+| `amountOfDots` | `15` | 15 distracting dots are on the screen. |
+| `amountOfTargets` | `2` (default) | Two target dots are on the screen. |
+| `trackingSpeed` | 5 seconds | The dots move for five seconds in each round. |
+| `dotSize` | `40` | Each dot is 40 pixels. |
+
+## Combine tests in one assessment
+
+Add more tests to the list of steps to build one assessment. A task may mix tests with instruction, question and completion steps in any order. This assessment asks the participant to recall five words, runs two other tests, and then asks for the words again:
+
+```dart
+final cognitiveAssessment = RPOrderedTask(
+  identifier: 'cognitiveAssessmentID',
+  steps: [
+    instructionStep,
+    RPWordRecallActivity(identifier: 'word_recall_step', includeResults: false),
+    RPReactionTimeActivity(identifier: 'reaction_time_step'),
+    RPFlankerActivity(
+      identifier: 'flanker_step',
+      lengthOfTest: 45,
+      numberOfCards: 10,
+    ),
+    continuousVisualTracking,
+    RPDelayedRecallActivity(
+      identifier: 'delayed_recall_step',
+      includeResults: false,
+    ),
+    completionStep,
+  ],
+);
+```
+
+Give every step its own identifier, because the results are stored under the identifiers. `RPDelayedRecallActivity` belongs after an `RPWordRecallActivity`, as it asks for the words of that test.
+
+## Collect the results
+
+When the participant finishes the last step, `RPUITask` calls `onSubmit` with an `RPTaskResult`. It holds one `RPActivityResult` for each test, under the identifier of the step. Pass a callback function to read the results:
+
+```dart
+void resultCallback(RPTaskResult result) {
+  result.results.forEach((key, value) {
+    if (value is RPActivityResult) {
+      print('$key: ${value.results['result']}');
+    }
+  });
+  debugPrint(jsonEncode(result));
+}
+```
+
+Pass the function to the widget: `RPUITask(task: cognitiveAssessment, onSubmit: resultCallback)`. The optional `onCancel` callback runs when the participant leaves the assessment, with a partial `RPTaskResult` of what was collected before. See [Running tasks](/docs/flutter-plugins/research-package/running-tasks).
+
+For the keys that each test stores, see [Results](/docs/flutter-plugins/cognition-package/results).

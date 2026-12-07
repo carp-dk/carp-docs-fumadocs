@@ -1,0 +1,277 @@
+---
+title: Obtaining consent
+description: Build an informed consent task from consent sections, a review step and a signature, then present it and collect the result.
+---
+
+A core feature of Research Package is to create and collect informed consent from the participants of a study. This tutorial builds a consent task that shows **consent sections**, which are information pages with one topic each, then presents the consent form and collects a signature.
+
+For the steps, the section types, the permissions and the result in full, see [Informed consent](/docs/flutter-plugins/research-package/informed-consent).
+
+## Choose the section types
+
+An [`RPConsentDocument`](https://pub.dev/documentation/research_package/latest/model/RPConsentDocument-class.html) consists of a series of [`RPConsentSection`](https://pub.dev/documentation/research_package/latest/model/RPConsentSection-class.html) objects, one for each topic that the participant reviews. Each section has a type. The predefined types come with an image or an animation, and the `Custom` type lets you build a section of your own:
+
+| Group | Types | The page shows |
+| --- | --- | --- |
+| Study information | `Overview`, `Welcome`, `AboutUs`, `Goals`, `Benefits`, `StudyTasks`, `StudySurvey`, `TimeCommitment`, `Duration`, `DataGathering`, `DataUse`, `DataHandling`, `Privacy`, `YourRights`, `Withdrawing` | An illustration, the title, the summary and **Learn more** |
+| Permissions | `Location`, `Health` and six more | An illustration of the permission, the title, the summary and **Learn more** |
+| Data collection | `UserDataCollection`, `PassiveDataCollection`, `HealthDataCollection` | The title, the summary and a list of data items, each with an explanation of why the data is collected |
+| Custom | `Custom` | A title that you set, and an optional illustration |
+
+For all types and their default titles, see [Section types](/docs/flutter-plugins/research-package/informed-consent#section-types).
+
+## Structure of a consent task
+
+A task with an informed consent has this structure:
+
+![Consent task structure: an RPOrderedTask of an RPInstructionStep, an RPVisualConsentStep, an RPConsentReviewStep and an RPCompletionStep, with one RPConsentDocument that holds an RPConsentSignature and the sections](/images/research-package/consent-task-structure.png)
+
+In the diagram:
+
+- The task is an `RPOrderedTask` with four steps: an instruction step, a visual consent step, a consent review step and a completion step.
+- Both consent steps show the same `RPConsentDocument`.
+- The document holds the signature, an `RPConsentSignature`, and the sections, such as `Location`, `Custom`, `Duration` and `PassiveDataCollection`.
+- A `PassiveDataCollection` section holds `RPDataTypeSection` objects, such as heart rate, step count and screen time.
+
+## Create the sections
+
+### Create a section
+
+To create a section, instantiate `RPConsentSection` with a type, a `summary` and a `content`. The `summary` is the short text under the title. The `content` is the core information of the section, which the participant opens by tapping **Learn more**.
+
+At the end of the consent flow, the participant agrees to what the `content` field of each section says. This is a section of the `Location` type:
+
+```dart
+RPConsentSection locationSection = RPConsentSection(
+  type: RPConsentSectionType.Location,
+  summary: "This is a summary for Location.",
+  content: "Location content text...",
+);
+```
+
+### Create a data collection section
+
+The data collection sections are created differently. They hold a list of data types as `RPDataTypeSection` objects, and each object has a name and the reason why the data is collected. This example creates a `PassiveDataCollection` section:
+
+```dart
+RPConsentSection passiveDataCollection = RPConsentSection(
+  type: RPConsentSectionType.PassiveDataCollection,
+  summary:
+      "This study will passively collect data about the following categories:",
+  dataTypes: [
+    RPDataTypeSection(
+      dataName: "Steps",
+      dataInformation: "Your daily step counts as collected by the phone.",
+    ),
+    RPDataTypeSection(
+      dataName: "Activity",
+      dataInformation:
+          "Your different types of activities as detected by the phone",
+    ),
+    RPDataTypeSection(
+      dataName: "Location",
+      dataInformation: "Your location as you move around",
+    ),
+    RPDataTypeSection(
+      dataName: "Noise",
+      dataInformation:
+          "Background noise as detected by the phone's microphone",
+    ),
+  ],
+);
+```
+
+### Combine the sections in a document
+
+An `RPConsentDocument` represents the consent document. Create one with a title and the sections that you created. The example assumes that `overviewSection`, `dataGatheringSection` and `privacySection` exist, created like `locationSection`:
+
+```dart
+RPConsentDocument myConsentDocument = RPConsentDocument(
+  title: 'Informed Consent',
+  sections: [
+    overviewSection,
+    dataGatheringSection,
+    privacySection,
+    passiveDataCollection,
+  ],
+);
+```
+
+## Collect a signature
+
+An important part of obtaining consent is collecting the signature of the participant, and Research Package has built-in support for it. Create an [`RPConsentSignature`](https://pub.dev/documentation/research_package/latest/model/RPConsentSignature-class.html) with a unique identifier. The default signature collects the full name of the participant and an image of the signature, which the participant draws with a finger. Then add the signature to the consent document:
+
+```dart
+RPConsentSignature signature =
+    RPConsentSignature(identifier: "consentSignatureID");
+// Attach it to the document
+myConsentDocument.addSignature(signature);
+```
+
+## Create the consent task
+
+Research Package uses a task as its core organizational unit. See [Tasks and steps](/docs/flutter-plugins/research-package/tasks-and-steps). An [`RPOrderedTask`](https://pub.dev/documentation/research_package/latest/model/RPOrderedTask-class.html) is a sequence of steps in a fixed order. A consent task needs two steps:
+
+- [`RPVisualConsentStep`](https://pub.dev/documentation/research_package/latest/model/RPVisualConsentStep-class.html) guides the participant through the sections of the consent document, one page at a time.
+- [`RPConsentReviewStep`](https://pub.dev/documentation/research_package/latest/model/RPConsentReviewStep-class.html) shows the whole consent document for review, then collects the signature.
+
+This code creates the two steps:
+
+```dart
+RPVisualConsentStep consentVisualStep = RPVisualConsentStep(
+  identifier: "visualStepID",
+  consentDocument: myConsentDocument,
+);
+
+RPConsentReviewStep consentReviewStep = RPConsentReviewStep(
+  identifier: "consentReviewStepID",
+  title: "Review",
+  consentDocument: myConsentDocument,
+  reasonForConsent: "By tapping AGREE you can take part in the study",
+  text: "AGREE?",
+);
+```
+
+Add a completion step that thanks the participant for joining the study or gives other information. Create it with an [`RPCompletionStep`](https://pub.dev/documentation/research_package/latest/model/RPCompletionStep-class.html):
+
+```dart
+RPCompletionStep completionStep = RPCompletionStep(
+  identifier: "completionID",
+  title: "Thank You!",
+  text: "We saved your consent document",
+);
+```
+
+<Callout type="warning" title="Known issue">
+
+In a task that ends with the review step, the consent result arrives too late when the signature includes a drawing. `onSubmit` then receives the result without it. Keep the completion step after the review step.
+
+</Callout>
+
+Combine the steps into one task for obtaining the consent. Create an `RPOrderedTask` with a unique string identifier and the list of steps. The `instructionStep` is an `RPInstructionStep` that you create as in the [survey tutorial](/docs/flutter-plugins/research-package/tutorials/creating-a-survey#instruction-step):
+
+```dart
+RPOrderedTask consentTask = RPOrderedTask(
+  identifier: "consentTaskID",
+  steps: [
+    instructionStep,
+    consentVisualStep,
+    consentReviewStep,
+    completionStep,
+  ],
+);
+```
+
+## Present the task
+
+The UI library of Research Package presents the consent task. [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html) shows the task based on the step objects in it, and it gathers the results, which is the signature in this case. The widget returns a full-screen [`Scaffold`](https://api.flutter.dev/flutter/material/Scaffold-class.html), so create a route that returns an `RPUITask`, and navigate to this route. The minimum example is:
+
+```dart
+class ConsentDocumentTaskRoute extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return RPUITask(
+      task: consentTask,
+      onSubmit: (RPTaskResult result) {
+        // Collecting results, see next section
+      },
+    );
+  }
+}
+```
+
+See [Running tasks](/docs/flutter-plugins/research-package/running-tasks) for the parameters and the callbacks of `RPUITask`.
+
+## Collect the result
+
+To get the result of a task, pass a callback function to the `onSubmit` parameter of `RPUITask`. The widget calls it when the participant finishes the last step of the task. Create a function with an [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html) parameter. This function prints the keys of the result:
+
+```dart
+void resultCallback(RPTaskResult result) {
+  // Do whatever you want with the result
+  // In this case we are just printing the result's keys
+  print(result.results.keys);
+}
+```
+
+When the function exists, pass it to the task widget when you construct it. This changes the route above to:
+
+```dart
+@override
+Widget build(BuildContext context) {
+  return RPUITask(
+    task: consentTask,
+    onSubmit: resultCallback,
+  );
+}
+```
+
+The result of the review step holds the signature and a copy of the consent document. See [Read the consent result](/docs/flutter-plugins/research-package/informed-consent#read-the-consent-result).
+
+## Show the consent flow
+
+The default consent sections and the signature step look like this on a phone. Sections about the study show an illustration, a title, a summary and **Learn more**:
+
+<Cards>
+<Card title="Overview section">
+
+![iOS consent section Overview with a handshake illustration, the summary "Welcome to this survey" and CANCEL and NEXT buttons](/images/research-package/consent-section-overview.png)
+
+</Card>
+<Card title="About us section">
+
+![iOS consent section About us with an ID badge illustration, the summary "This is a summary for About Us." and a Learn more link](/images/research-package/consent-section-about-us.png)
+
+</Card>
+</Cards>
+
+A section with a long summary looks like this:
+
+![iOS consent section Data Gathering with a clipboard and gear illustration and a long text above a Learn more link](/images/research-package/consent-section-data-gathering.png)
+
+The data collection sections list their data items. A tap on an item shows why the data is collected:
+
+<Cards>
+<Card title="Passive data collection section">
+
+![iOS Passive data collection consent section listing Alcohol, Mood, Weight, Medications and Smoking, with Smoking expanded](/images/research-package/consent-section-passive-data.png)
+
+</Card>
+<Card title="Data collection from you section">
+
+![iOS Data collection from you consent section with Alcohol, Mood and Smoking expanded and Weight and Medications collapsed](/images/research-package/consent-section-user-data.png)
+
+</Card>
+</Cards>
+
+After the sections, the review step shows the whole consent document, with **DISAGREE** and **AGREE** at the bottom:
+
+<Cards>
+<Card title="Start of the review">
+
+![iOS consent review page with the header "Review this form below, and tap AGREE if you're ready to continue." above the Overview section](/images/research-package/consent-review-start.png)
+
+</Card>
+<Card title="Data collection in the review">
+
+![iOS consent review page with the Data collection from you and Passive data collection sections above DISAGREE and AGREE buttons](/images/research-package/consent-review-data-collection.png)
+
+</Card>
+</Cards>
+
+When the participant taps **AGREE** and confirms, the signature page asks for a name and a drawn signature. The completion step follows:
+
+<Cards>
+<Card title="Signature page">
+
+![iOS consent signature page with First Name Jane, Last Name Doe, a signature drawn in a box and Clear and NEXT buttons](/images/research-package/consent-signature.png)
+
+</Card>
+<Card title="Completion page">
+
+![iOS consent completion page with the title "Thank You!", the text "We saved your consent document." and a DONE button](/images/research-package/consent-completion.png)
+
+</Card>
+</Cards>
+
+To ask for permissions in the flow, see [Permissions](/docs/flutter-plugins/research-package/permissions). To leave a consent task, see [Leave a consent task](/docs/flutter-plugins/research-package/informed-consent#leave-a-consent-task).
