@@ -1,0 +1,125 @@
+---
+title: Releasing
+description: Release a new version of the library on pub.dev and GitHub, and set up automated publishing.
+---
+
+Merging a pull request that contains a new version releases it. Nobody needs a pub.dev password or token, because pub.dev trusts the workflows of the repository.
+
+## Release a new version
+
+<Steps>
+<Step title="Raise the version">
+
+Change `version` in `pubspec.yaml`, following [semantic versioning](https://semver.org).
+
+</Step>
+<Step title="Date the changes">
+
+In `CHANGELOG.md`, add `## [<version>] - <date>` below `## [Unreleased]`, so that the changes belong to the new version. Write the date as `2026-12-31`.
+
+</Step>
+<Step title="Update the links">
+
+Update the links at the end of `CHANGELOG.md`:
+
+```text
+[Unreleased]: https://github.com/carp-dk/carp-surveys-library-package/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/carp-dk/carp-surveys-library-package/compare/v0.1.0...v0.2.0
+```
+
+</Step>
+<Step title="Merge the pull request">
+
+Merge it into `main`. Commits that are pushed to `main` without a pull request are not released.
+
+</Step>
+</Steps>
+
+Three workflows do the rest:
+
+| Workflow | What it does |
+| --- | --- |
+| [`ci.yml`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/.github/workflows/ci.yml) | Checks the commit on `main`. |
+| [`release.yml`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/.github/workflows/release.yml) | Creates the tag `v<version>` if it does not exist. |
+| [`publish.yml`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/.github/workflows/publish.yml) | Publishes to pub.dev, then creates the GitHub release. |
+
+## Write the changelog
+
+[`CHANGELOG.md`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/CHANGELOG.md) follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The section of a version is also the text of its GitHub release. Every pull request adds its changes under `## [Unreleased]`, below one of these headings:
+
+| Heading | Contents |
+| --- | --- |
+| `### Added` | New surveys, languages and features |
+| `### Changed` | Changes to existing features |
+| `### Deprecated` | Features that a later version removes |
+| `### Removed` | Features that are gone |
+| `### Fixed` | Corrected mistakes, including those in texts and scores |
+| `### Security` | Vulnerabilities |
+
+The readers run studies and build apps, so describe what a change means for them:
+
+- Write "GAD-7 is available in German", not "Add de.json".
+- Start with **Breaking:** if readers must do something, and say what.
+- Name the survey and the language when a text or score changes. Studies need this to compare their data.
+- Leave out what readers do not notice, such as changes to tests.
+- Write every entry on one line, because GitHub shows line breaks in the text of a release.
+
+A test checks the format, and that the version in `pubspec.yaml` has a section.
+
+## Fix a failed release
+
+On GitHub, open **Actions → Publish**, select **Run workflow** and choose the tag. The workflow does not publish a version again that is already on pub.dev, but it still creates the GitHub release.
+
+A published version cannot be changed or deleted. If it has a mistake, release a new version. Within seven days, you can also retract it on the **Admin** tab on pub.dev.
+
+## Set up publishing
+
+pub.dev accepts automated publishing only for a package that exists, so you publish the first version by hand. The setup has four steps:
+
+<Steps>
+<Step title="Create the GitHub environment">
+
+Under **Settings → Environments**, create an environment with the name `pub.dev`:
+
+- **Required reviewers:** the people who approve a release. Without them, every merged pull request with a new version is published at once.
+- **Deployment branches and tags:** choose **Selected branches and tags**, and add the tag rule `v*`.
+
+</Step>
+<Step title="Publish the first version">
+
+Merge the first version into `main`. The release workflow creates the tag, and the publish workflow stops with a message that asks for a manual release. Publish exactly what was tagged:
+
+```bash
+git fetch --tags
+git checkout v0.1.0
+flutter pub publish
+```
+
+The command opens a browser to sign in with a Google account, which becomes the uploader of the package.
+
+</Step>
+<Step title="Configure pub.dev">
+
+Sign in with the same account, and open the [**Admin** tab](https://pub.dev/packages/carp_surveys_library_package/admin) of the package. Under **Transfer to publisher**, choose `carp.dk`. You must be a member of the publisher, and the transfer **cannot be undone**.
+
+Under **Automated publishing**, set these values and choose **Update**:
+
+| Setting | Value |
+| --- | --- |
+| **Enable publishing from GitHub Actions** | On |
+| **Repository** | `carp-dk/carp-surveys-library-package` |
+| **Tag pattern** | `v{{version}}` |
+| **Enable publishing from `push` events** | Off |
+| **Enable publishing from `workflow_dispatch` events** | On |
+| **Require GitHub Actions environment** | On |
+| **Environment** | `pub.dev` |
+
+The release workflow starts the publish workflow with `workflow_dispatch`. GitHub does not start workflows for a tag that another workflow created, so `push` stays off.
+
+</Step>
+<Step title="Create the first GitHub release">
+
+Run the publish workflow again on the tag, as in [Fix a failed release](#fix-a-failed-release). It finds the version on pub.dev and creates the GitHub release.
+
+</Step>
+</Steps>

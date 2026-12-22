@@ -1,0 +1,69 @@
+---
+title: Results and scores
+description: How the answers to a survey are stored, and how the library turns them into scores.
+icon: Dataset
+---
+
+A survey returns an [`RPTaskResult`](https://pub.dev/documentation/research_package/latest/model/RPTaskResult-class.html) with one step result per question. `survey.score()` turns it into a **`SurveyScore`**: the value of each scale of the instrument.
+
+## Step identifiers
+
+The result of a question is stored under its step identifier: the survey id, an underscore and the item. Examples are `who5_1` and `daily_sleep_quality`.
+
+A choice holds a value and the translated text of the answer. Use the value in your analysis, because it is the same in every language.
+
+## Answers
+
+`SurveyAnswers` reads the values from a result, also from one that was stored as JSON:
+
+```dart
+final answers = SurveyAnswers.fromResult(result, surveyId: 'daily_sleep');
+answers['quality']; // 0 to 4, or null if not answered
+```
+
+`answers.all('<item>')` returns every value of a multiple choice question.
+
+## Scores
+
+`score()` returns `null` for a survey that has no scores, such as the daily sleep survey:
+
+```dart
+final score = CarpSurveys.dass21.score(result);
+score?['depression']?.value; // 28
+score?['depression']?.band; // extremely_severe
+score?.toJson(); // to upload with the answers
+```
+
+| Property | Description |
+| --- | --- |
+| `total` | The overall score. It is `null` for a survey that has only separate scales, such as DASS-21 and BFI-10. |
+| `band` | The name of the range that `total` is in, or `null` if the scale has no ranges. |
+| `scales` | Every calculated scale, keyed by its name. |
+
+As JSON, a WHO-5 score looks like this:
+
+```json
+{
+  "survey": "who5",
+  "scales": {
+    "raw": { "value": 22 },
+    "total": { "value": 88, "band": "adequate" }
+  }
+}
+```
+
+## Missing answers
+
+A scale is left out if one of its questions has no answer. The library never guesses a missing answer, because the analysis plan of the study decides how to handle it.
+
+## Bands
+
+A **band** is a named range of a score, such as `mild` for a PHQ-9 score from 5 to 9. The bands come from the publications of the instrument.
+
+<Callout type="warning" title="Not a diagnosis">
+
+Scores and bands are meant for researchers. Do not show them to participants without a plan for how to explain and follow up on them.
+
+</Callout>
+
+For the scales and bands of a survey, open its page from the table in [Surveys](/docs/flutter-plugins/surveys-library/surveys#surveys-by-category).

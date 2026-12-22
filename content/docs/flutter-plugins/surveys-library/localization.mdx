@@ -1,0 +1,97 @@
+---
+title: Localization
+description: Combine the texts of the library with those of your app, and check how far a translation can be trusted.
+icon: Translate
+---
+
+A survey holds translation keys, such as `survey.who5.title`, and no texts. `SurveyLocalizationLoader` loads the texts from your app if it has them, and otherwise from the library.
+
+## How translation works
+
+For every key, the loader uses the first text it finds:
+
+1. the text of your app, including translations that the app downloads for a study;
+2. the text of the library in the language of the app;
+3. the English text of the library.
+
+Three kinds of texts in your app count as missing for a survey key:
+
+- blank texts;
+- texts that only repeat the key;
+- the unchanged English text of the library.
+
+Apps often fill in English for texts without a translation. The last rule keeps such a text from hiding a translation in the library.
+
+## Load the texts of your app
+
+Pass the loaders of your app to `SurveyLocalizationLoader`:
+
+```dart
+RPLocalizationsDelegate(
+  loaders: [
+    SurveyLocalizationLoader(
+      appLoaders: [
+        const AssetLocalizationLoader(), // assets/lang/<language>.json
+        studyLoader, // downloads the translations of the study
+      ],
+    ),
+  ],
+);
+```
+
+- `appLoaders` takes any `LocalizationLoader`. A later loader wins over an earlier one.
+- The loader returns all texts of your app, not only the survey texts.
+- A loader must return an empty map when it has no texts, for example when the phone is offline.
+
+When new texts arrive, call `reload()` on the delegate and rebuild the `MaterialApp`. For the loaders of `research_package`, see [Load translations from other sources](/docs/flutter-plugins/research-package/localization#load-translations-from-other-sources).
+
+An app that combines several languages itself can call `loadLanguage('da')`. It returns the texts of the library in one language, without English for the missing ones.
+
+## Change a text
+
+Add the key of the text to the translation files of your app or study:
+
+```json title="assets/lang/en.json"
+{
+  "survey.audit.introduction": "A standard drink is one bottle of beer ..."
+}
+```
+
+The keys are in the [translation files](https://github.com/carp-dk/carp-surveys-library-package/tree/main/assets/lang) of the library. A key that starts with `survey.common.`, such as the closing page, changes the text in all surveys.
+
+<Callout type="warning" title="Add it in every language">
+
+If your app fills in English for missing texts, a changed English text also shows in the other languages. Add the changed text to the file of each language you use.
+
+</Callout>
+
+Change only titles, descriptions and introductions. A survey with changed questions is no longer the same instrument, and its scores are not comparable.
+
+## Translate a survey
+
+You can translate a survey in the files of your app or study. Use the exact wording of the published translation if there is one. To share the translation with other apps, see [Adding a translation](/docs/flutter-plugins/surveys-library/contributing/adding-a-translation).
+
+## Translation status
+
+Every translation in the library has a status:
+
+| Status | Meaning | Loaded by default |
+| --- | --- | --- |
+| `original` | The language the survey was written in. | Yes |
+| `official` | Published by the owner, or linked from the owner's site. | Yes |
+| `community` | Used in a CARP study or checked by a fluent speaker, but not validated. | Yes |
+| `draft` | Not checked by a fluent speaker. | No |
+
+The status covers the questions, the answers and the instructions. The titles, descriptions and closing pages are written for the library and are not part of the published form.
+
+To try out drafts, set `includeDrafts`:
+
+```dart
+const SurveyLocalizationLoader(includeDrafts: true)
+```
+
+For the languages of each survey, see [Surveys](/docs/flutter-plugins/surveys-library/surveys).
+
+## Button texts
+
+Buttons such as **NEXT** come from `research_package`, which has [texts in seven languages](/docs/flutter-plugins/research-package/localization#package-languages). For other languages, such as German, add the [button texts](https://github.com/carp-dk/research.package/tree/master/assets/lang) to the translation files of your app.

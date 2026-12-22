@@ -1,0 +1,89 @@
+---
+title: Images, video and sound
+description: Show images, video and sound in a survey, and use pictures as answers.
+icon: Play
+---
+
+A survey can show images, video and sound on its pages, and use pictures as answers. No survey in the library uses media yet. The [example app](https://github.com/carp-dk/carp-surveys-library-package/blob/main/example/lib/mood_survey.dart) has a survey with pictures as answers.
+
+## Supported media
+
+Where a file is stored decides what a survey can do with it:
+
+|  | In the library | In your app | Web address |
+| --- | --- | --- | --- |
+| **Image on a page** | Yes | Yes | Yes |
+| **Video on a page** | Yes | Yes | Yes |
+| **Sound on a page** | No | Yes | Yes |
+| **Picture as an answer** | Yes | Yes | No |
+
+The two gaps are limits of `research_package` 4.0. The `steps` methods throw an error for these cases.
+
+## Add media to a survey
+
+The same steps apply to a survey in your app and to a survey in the library:
+
+<Steps>
+<Step title="Check the terms of use">
+
+Make sure that you may share the files. Their terms can differ from the terms of the questionnaire.
+
+</Step>
+<Step title="Add the files">
+
+Put the files in the media folder of the survey, and declare the folder under `assets` in `pubspec.yaml`. In your app, the folder is the `mediaPath` of the survey. In the library, it is `assets/media/<survey_id>/`.
+
+</Step>
+<Step title="List the files in the metadata">
+
+Name who made each file and its terms of use:
+
+```dart
+media: [
+  SurveyMedia('foot.png', credit: 'Jane Doe, CC BY 4.0'),
+  SurveyMedia('https://example.org/exercise.mp4', credit: 'Example Clinic'),
+],
+```
+
+</Step>
+<Step title="Use the files in the steps">
+
+Refer to a file by its name or its web address:
+
+```dart
+steps.explanation('exercise', video: 'https://example.org/exercise.mp4'),
+steps.imageChoice('mood', {1: 'sad.png', 2: 'happy.png'}),
+```
+
+The texts below the pictures are the `options` in the translation files, as for other answers.
+
+</Step>
+</Steps>
+
+<Callout type="warning" title="Every app contains the files">
+
+An app with the library contains all media files of the library, also those of surveys it does not use. The tests of the library reject a file over 500 KB. Put larger files, such as most videos, on a server.
+
+</Callout>
+
+For a survey in the library, the tests also fail if a file is missing, is not in the metadata or is not used.
+
+## Design around the limits
+
+- **Text below the image:** an image fills the page, and participants must scroll to read the text. Do not put important instructions there.
+- **One file for all languages:** media is the same in every language. Avoid text in images and speech in videos.
+
+## Use media in a study
+
+A protocol holds the path of a file, not the file. The app needs the library to show a file that comes with it. For apps without the library, replace the file with a web address:
+
+```dart
+final task = survey.createTask();
+for (final step in task.steps.whereType<RPInstructionStep>()) {
+  if (step.identifier == survey.stepId('exercise')) {
+    step.videoPath = 'https://example.org/exercise.mp4';
+  }
+}
+```
+
+You can replace an image or video of the library in the same way.

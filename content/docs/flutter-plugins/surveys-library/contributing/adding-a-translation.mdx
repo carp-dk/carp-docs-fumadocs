@@ -1,0 +1,122 @@
+---
+title: Adding a translation
+description: Add a language to a survey of the library, or improve a translation that is a draft.
+---
+
+The texts of the surveys are JSON files, with one file per survey and language. You translate them without writing Dart, apart from one entry in the metadata of the survey.
+
+## Translation files
+
+Every survey has a folder in `assets/lang/`, inside the folder of its home category. Texts that all surveys share, such as the closing page, are in `common/`:
+
+<Files>
+<Folder name="assets/lang" defaultOpen>
+<Folder name="common" defaultOpen>
+<File name="da.json" />
+<File name="en.json" />
+</Folder>
+<Folder name="mental_health" defaultOpen>
+<Folder name="phq9" defaultOpen>
+<File name="da.json" />
+<File name="en.json" />
+</Folder>
+</Folder>
+<Folder name="wellbeing" defaultOpen>
+<Folder name="who5" defaultOpen>
+<File name="da.json" />
+<File name="en.json" />
+</Folder>
+</Folder>
+</Folder>
+</Files>
+
+The file name is the two-letter language code. Every folder has an `en.json`, which the library uses for each language that a survey is not translated to.
+
+## Translation file format
+
+A file has the same format as the files that CARP studies upload to the server: a flat list with the full key of every text.
+
+```json
+{
+  "survey.who5.title": "WHO-5 Trivselsindeks",
+  "survey.who5.description": "Fem udsagn om, hvordan du har haft det ...",
+  "survey.who5.introduction": "Vælg venligst ved hvert af de 5 udsagn ...",
+  "survey.who5.items.1": "I de sidste 2 uger har jeg været glad og i godt humør",
+  "survey.who5.options.5": "Hele tiden",
+  "survey.who5.options.0": "På intet tidspunkt"
+}
+```
+
+A key is `survey.<survey_id>.` followed by one of these parts:
+
+| Part | Text |
+| --- | --- |
+| `title`, `description` | Shown in lists of tasks. |
+| `introduction` | The text of the first page. |
+| `items.<item>` | A question. |
+| `options.<value>` | An answer. The part after the dot is the **value in the collected data**, so do not change it. |
+
+The keys of shared texts start with `survey.common.`.
+
+A study needs one file per language with all its texts. The library generates it, so you do not copy these files. See [Study translations](/docs/flutter-plugins/surveys-library/study-translations).
+
+## Add a language to a survey
+
+<Steps>
+<Step title="Look for an official translation">
+
+Many instruments have a validated version in your language. Answers are comparable only if you use its exact wording. Check that you may share it, too.
+
+</Step>
+<Step title="Translate the texts">
+
+Copy `en.json` to `<language_code>.json` in the same folder, and translate the values. Keep all keys.
+
+</Step>
+<Step title="Add the language to the metadata">
+
+Add it to `translations` in the survey, for example in `lib/src/surveys/wellbeing/who5_survey.dart`:
+
+```dart
+SurveyTranslation(
+  'sv',
+  TranslationStatus.official,
+  source: 'The form published on example.org.',
+),
+```
+
+For the statuses, see [Translation status](/docs/flutter-plugins/surveys-library/localization#translation-status).
+
+</Step>
+<Step title="Translate the shared texts of a new language">
+
+If the library does not have the language yet, also translate `common/en.json`. Then add the language to `commonLanguages` in [`survey_localization_loader.dart`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/lib/src/localization/survey_localization_loader.dart).
+
+</Step>
+<Step title="Update the pages and run the tests">
+
+```bash
+flutter test --update-goldens test/doc
+flutter test
+```
+
+The tests fail if a key is missing, a text is empty or a file is not in the metadata.
+
+</Step>
+</Steps>
+
+Also add the language to the table in [Surveys](/docs/flutter-plugins/surveys-library/surveys) on this site, in the [CARP Docs](https://github.com/carp-dk/carp-docs-fumadocs) repository.
+
+## Review a draft
+
+The library does not load a draft by default. To turn a draft into a `community` translation:
+
+1. A fluent speaker reads it next to the English text.
+2. Change its status to `TranslationStatus.community`.
+3. Name the person who checked it in `source`.
+
+## Wanted translations
+
+AUDIT, DASS-21, HRQOL-4, IPAQ-SF, K6, NASA-TLX, PEG, RSES and SUS are only in English. Look for a published translation before you write a new one.
+
+The Danish drafts of `daily_symptoms` and `cvd_event` need a review by a fluent speaker.

@@ -1,0 +1,102 @@
+---
+title: Custom surveys
+description: Change a survey of the library, or add a survey of your own that uses the same system.
+icon: Extension
+---
+
+You can change the task of a survey for your app, or write a survey that stays in your app. Write your own when the terms of an instrument do not allow the library to include it. See [Licensing](/docs/flutter-plugins/surveys-library/licensing).
+
+## Change a survey of the library
+
+`createTask()` returns a new task on every call, so you can change it without affecting other uses of the survey:
+
+```dart
+final task = CarpSurveys.phq9.createTask();
+task.steps.removeWhere((step) => step.identifier == 'phq9_difficulty');
+```
+
+To change a text instead, see [Change a text](/docs/flutter-plugins/surveys-library/localization#change-a-text).
+
+## Write a survey in your app
+
+Extend `Survey`, and return the folders in your app that hold its texts and its media:
+
+```dart
+final class SleepinessSurvey extends Survey {
+  const SleepinessSurvey();
+
+  @override
+  SurveyMetadata get metadata => const SurveyMetadata(
+    id: 'sleepiness',
+    name: 'Sleepiness',
+    category: SurveyCategory.sleep,
+    minutesToComplete: 1,
+    expire: Duration(hours: 12),
+    license: SurveyLicense(
+      name: 'Used with permission',
+      attribution: 'Jane Doe',
+      commercialUse: CommercialUse.prohibited,
+    ),
+    references: [SurveyReference('Doe J. The Sleepiness Scale. 2020.')],
+  );
+
+  @override
+  String get translationsPath => 'assets/lang'; // [!code highlight]
+
+  @override
+  String get mediaPath => 'assets/surveys/sleepiness/media'; // [!code highlight]
+
+  @override
+  SurveyScorer get scorer => const ScaleScorer([
+    Scale.total(['now']),
+  ]);
+
+  @override
+  RPOrderedTask createTask() => steps.task([
+    steps.singleChoice('now', [1, 2, 3, 4, 5]),
+  ]);
+}
+```
+
+Leave out `mediaPath` for a survey without images, video or sound, and `scorer` for a survey without scores. For the methods of `steps`, see [Step builder methods](/docs/flutter-plugins/surveys-library/contributing/adding-a-survey#step-builder-methods).
+
+## Add the texts
+
+Put the texts in the translation files of your app. Every key starts with `survey.` and the id of the survey:
+
+```json title="assets/lang/en.json"
+{
+  "survey.sleepiness.title": "Sleepiness",
+  "survey.sleepiness.description": "One question about how awake you are",
+  "survey.sleepiness.introduction": "Think about the last five minutes.",
+  "survey.sleepiness.items.now": "How sleepy are you?",
+  "survey.sleepiness.options.1": "Very alert",
+  "survey.sleepiness.options.2": "Alert",
+  "survey.sleepiness.options.3": "Neither alert nor sleepy",
+  "survey.sleepiness.options.4": "Sleepy",
+  "survey.sleepiness.options.5": "Very sleepy"
+}
+```
+
+For the meaning of each key, see [Translation file format](/docs/flutter-plugins/surveys-library/contributing/adding-a-translation#translation-file-format).
+
+## Combine it with the library
+
+Add the survey to a catalog, and pass the surveys of the catalog to the loader:
+
+```dart
+const catalog = SurveyCatalog([...CarpSurveys.all, SleepinessSurvey()]);
+
+final texts = RPLocalizationsDelegate(
+  loaders: [
+    SurveyLocalizationLoader(
+      surveys: catalog.surveys,
+      appLoaders: const [AssetLocalizationLoader()],
+    ),
+  ],
+);
+```
+
+The survey now works like the ones in the library: `catalog.inCategory(SurveyCategory.sleep)` returns it, `score()` calculates its scores, and [Study protocols](/docs/flutter-plugins/surveys-library/study-protocols) applies to it too.
+
+The [example app](https://github.com/carp-dk/carp-surveys-library-package/tree/main/example) of the library contains a complete survey of its own, with pictures as answers.

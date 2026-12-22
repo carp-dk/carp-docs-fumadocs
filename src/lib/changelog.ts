@@ -19,6 +19,7 @@ export const changelogSources: Record<string, ChangelogSource> = {
   'flutter-plugins/debug-toolkit': { package: 'carp_debug_flutter', repo: 'carp-dk/carp_debug_flutter', branch: 'main', file: 'CHANGELOG.md' },
   'flutter-plugins/research-package': { package: 'research_package', repo: 'carp-dk/research.package', branch: 'master', file: 'CHANGELOG.md' },
   'flutter-plugins/cognition-package': { package: 'cognition_package', repo: 'carp-dk/cognition_package', branch: 'main', file: 'CHANGELOG.md' },
+  'flutter-plugins/surveys-library': { package: 'carp_surveys_library_package', repo: 'carp-dk/carp-surveys-library-package', branch: 'main', file: 'CHANGELOG.md' },
   'flutter-plugins/movesense-plus': { package: 'movesense_plus', repo: 'carp-dk/movesense_plus', branch: 'main', file: 'CHANGELOG.md' },
   'sampling-packages/apple-watch': { package: 'carp_aware_package', repo: 'carp-dk/carp_aware_package', branch: 'main', file: 'CHANGELOG.md' },
   'sampling-packages/context': { package: 'carp_context_package', repo: 'carp-dk/carp.sensing-flutter', branch: 'main', file: 'packages/carp_context_package/CHANGELOG.md' },
@@ -96,6 +97,8 @@ export function parseChangelog(markdown: string, source: ChangelogSource, publis
     const [heading, ...body] = section.split('\n');
     const title = heading.replace(/^\[([^\]]+)\].*$/, '$1').trim();
     const version = versionPattern.exec(title)?.[0];
+    // Keep a Changelog keeps an "Unreleased" heading at the top, also when nothing is below it.
+    if (!version && !body.join('').trim()) return [];
     let id = `v${(version ?? title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
     if (seen.has(id)) id = `${id}-${seen.size}`;
     seen.add(id);

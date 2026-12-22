@@ -1,0 +1,64 @@
+---
+title: Study translations
+description: Add the survey texts of the library to the translation files that a CARP study uploads to the server.
+icon: Cloud
+---
+
+A CARP study uploads one translation file per language, and the apps download them. `SurveyLocalizationLoader` adds the survey texts of the library to these files.
+
+A Flutter test in the study project usually writes the protocol and the translation files. Use the loader where this test loads the texts of the study.
+
+## Generate the files
+
+List the surveys that the study uses:
+
+```dart
+/// The surveys of the library this study uses.
+const librarySurveys = [CarpSurveys.who5, CarpSurveys.phq9];
+```
+
+Then load the texts through `SurveyLocalizationLoader`. In most studies, `getLocalizations()` does this:
+
+```dart
+@override
+Future<Map<String, String>> getLocalizations(
+  Locale locale, {
+  bool refresh = false,
+}) => const SurveyLocalizationLoader(
+  surveys: librarySurveys,
+  appLoaders: [AssetLocalizationLoader()], // the texts of the study
+).load(locale);
+```
+
+The result is the format that CARP apps read: one flat list with the texts of the study and of the surveys.
+
+```json
+{
+  "study.title": "Mit studie",
+  "survey.who5.title": "WHO-5 Trivselsindeks"
+}
+```
+
+An app without the library can show the surveys too, as long as the study uploads their texts. Surveys with images or video from the library are the exception; see [Images, video and sound](/docs/flutter-plugins/surveys-library/media#use-media-in-a-study).
+
+## Check for missing translations
+
+Some surveys are only in English. This test fails if participants would see English texts in the Danish version of the study:
+
+```dart
+test('everything is translated to Danish', () async {
+  const loader = SurveyLocalizationLoader(
+    surveys: librarySurveys,
+    appLoaders: [AssetLocalizationLoader()],
+  );
+  expect(await loader.untranslatedKeys(const Locale('da')), isEmpty);
+});
+```
+
+If the study already checks that every `survey.` key has a text, that check now covers the surveys of the library too.
+
+## Update the files
+
+Uploaded texts win over the texts in the app, so a running study keeps its wording when the library changes. To use the new texts of the library, generate and upload the files again.
+
+To change a text for one study, see [Change a text](/docs/flutter-plugins/surveys-library/localization#change-a-text).
