@@ -1,0 +1,121 @@
+---
+title: Installation
+description: Add carp_surveys_library_package to a Flutter app and load the texts of its surveys.
+icon: Download
+---
+
+Setting up `carp_surveys_library_package` in a Flutter app takes three steps:
+
+<Steps>
+<Step title="Add the packages">
+
+```bash
+flutter pub add carp_surveys_library_package research_package
+flutter pub add "flutter_localizations@{sdk: flutter}"
+```
+
+Your app shows the surveys with `research_package`, so add it next to the library. `flutter_localizations` holds the texts of Flutter's own widgets for languages other than English.
+
+The library bundles its translations, so its surveys need no asset declarations in your app.
+
+<Callout type="info">
+
+The library works with `research_package` 2.4.0 up to 4.x. An app that must stay on an older version, for example because of another package, can use the same surveys.
+
+</Callout>
+
+</Step>
+<Step title="Load the texts of the surveys">
+
+Surveys contain translation keys, such as `survey.who5.title`. Add `SurveyLocalizationLoader` to an `RPLocalizationsDelegate`, and pass the delegate to your `MaterialApp`:
+
+```dart
+import 'package:carp_surveys_library_package/carp_surveys_library_package.dart'; // [!code ++]
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'; // [!code ++]
+import 'package:research_package/research_package.dart'; // [!code ++]
+
+final texts = RPLocalizationsDelegate( // [!code ++]
+  loaders: const [SurveyLocalizationLoader()], // [!code ++]
+); // [!code ++]
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    supportedLocales: const [Locale('en'), Locale('da')], // [!code ++]
+    localizationsDelegates: [texts, ...GlobalMaterialLocalizations.delegates], // [!code ++]
+    home: const HomePage(),
+  );
+}
+```
+
+Flutter loads only the first `RPLocalizations` delegate, so replace `RPLocalizations.delegate` if your app already registers it.
+
+</Step>
+<Step title="Add the texts of your app">
+
+If your app has translation files of its own, pass their loader in `appLoaders`:
+
+```dart
+final texts = RPLocalizationsDelegate(
+  loaders: const [
+    SurveyLocalizationLoader(
+      appLoaders: [AssetLocalizationLoader()], // [!code ++]
+    ),
+  ],
+);
+```
+
+`AssetLocalizationLoader` reads `assets/lang/<language_code>.json` from your app, and its texts win over the texts of the library.
+
+<Callout type="warning">
+
+`AssetLocalizationLoader` requires a file for every language in `supportedLocales`. When the file for the current language is missing, the app does not show its first screen. Leave the loader out of an app without translation files.
+
+</Callout>
+
+For translations that the app downloads, see [Localization](/docs/flutter-plugins/surveys-library/localization).
+
+</Step>
+</Steps>
+
+## Configure Android and iOS
+
+The surveys ask for no permissions and need no manifest or `Info.plist` entries. The minimum versions come from `research_package`. See [Installation](/docs/flutter-plugins/research-package/installation) of Research Package.
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="A survey shows keys such as survey.who5.title">
+
+Add `SurveyLocalizationLoader` to the `RPLocalizationsDelegate` in `localizationsDelegates`, and check that the app registers only one delegate of this type. If you pass `surveys` to the loader, the list must contain the survey.
+
+</Accordion>
+<Accordion title="A survey shows in English">
+
+Check whether the survey is available in the language. See [Surveys](/docs/flutter-plugins/surveys-library/surveys). The loader leaves out drafts and shows the English texts instead.
+
+</Accordion>
+<Accordion title="Buttons show keys such as learn_more">
+
+Add the button texts to the translation files of your app. They belong to `research_package`, which has no German texts, for example. See [Button texts](/docs/flutter-plugins/surveys-library/localization#button-texts).
+
+</Accordion>
+<Accordion title="The app shows a blank screen at startup">
+
+Add a translation file for every language in `supportedLocales`, and declare `assets/lang/` in `pubspec.yaml`. An app without translation files must not use `AssetLocalizationLoader`.
+
+</Accordion>
+</Accordions>
+
+## Next step
+
+<Cards>
+<Card title="Quickstart" href="/docs/flutter-plugins/surveys-library/quickstart" icon="Bolt">
+
+Show the WHO-5 survey and print its score.
+
+</Card>
+</Cards>

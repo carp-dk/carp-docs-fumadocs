@@ -1,0 +1,65 @@
+---
+title: Study protocols
+description: Add a survey of the library to a CARP Mobile Sensing study protocol as an app task.
+icon: Checklist
+---
+
+In a [CARP Mobile Sensing](/docs/mobile-sensing) (CAMS) study, a survey of the library becomes an app task of [`carp_survey_package`](https://pub.dev/packages/carp_survey_package).
+
+The library does not depend on `carp_survey_package`, so an app without sensing does not include it. Set up the survey package first; see [Installation](/docs/sampling-packages/survey/installation) of Survey Sampling.
+
+## Create the app task
+
+This function turns any survey of the library into an [`RPAppTask`](https://pub.dev/documentation/carp_survey_package/latest/survey/RPAppTask-class.html):
+
+```dart
+import 'package:carp_core/carp_core.dart' hide Smartphone;
+import 'package:carp_mobile_sensing/carp_mobile_sensing.dart';
+import 'package:carp_survey_package/survey.dart';
+import 'package:carp_surveys_library_package/carp_surveys_library_package.dart';
+
+RPAppTask surveyTask(Survey survey, {String? name}) => RPAppTask(
+  name: name ?? survey.id,
+  type: AppTask.SURVEY_TYPE,
+  title: survey.title,
+  description: survey.description,
+  minutesToComplete: survey.minutesToComplete,
+  expire: survey.expire,
+  notification: true,
+  rpTask: survey.createTask(),
+);
+```
+
+`minutesToComplete` and `expire` are suggestions of the library. Every task in a protocol needs a unique name, so pass a `name` if the study uses the same survey twice.
+
+## Schedule the survey
+
+Add the task to the protocol with a trigger. This one shows WHO-5 every Monday at 9:00:
+
+```dart
+protocol.addTaskControl(
+  RecurrentScheduledTrigger(
+    type: RecurrentType.weekly,
+    dayOfWeek: DateTime.monday,
+    time: const TimeOfDay(hour: 9),
+  ),
+  surveyTask(CarpSurveys.who5),
+  phone,
+);
+```
+
+`survey.metadata.recallPeriod` is the period that the questions ask about: 14 days for WHO-5. When a survey runs more often than that, the periods of the answers overlap.
+
+## Provide the texts
+
+A protocol holds the translation keys of a survey, not its texts. An app with the library shows the texts of the library when the study has none. To upload the texts with the study, or to change them, see [Study translations](/docs/flutter-plugins/surveys-library/study-translations).
+
+## Load a protocol from JSON
+
+Register the survey package before you load a protocol from JSON:
+
+```dart
+SamplingPackageRegistry().register(SurveySamplingPackage());
+```
+
+The protocol JSON holds the whole task, so an app can load it without the library. It then needs the texts of the survey from the study.

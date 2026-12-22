@@ -1,0 +1,59 @@
+---
+title: Licensing
+description: Which questionnaires the library can include, how their terms were checked, and which are left out.
+icon: FactCheck
+---
+
+The code of the library is under the [MIT license](https://github.com/carp-dk/carp-surveys-library-package/blob/main/LICENSE). Each questionnaire has its own terms of use, which also cover its texts in the library.
+
+<Callout type="warning" title="Your responsibility">
+
+You must check that you may use a questionnaire in your study and your app. **WHO-5 and AUDIT are for non-commercial use only.**
+
+</Callout>
+
+For the terms, the commercial use and the credit of every included survey, see [`SURVEY_LICENSES.md`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/SURVEY_LICENSES.md) in the repository.
+
+## Terms that allow inclusion
+
+A questionnaire can be free to use and still not free to share. The library is public, so it includes only surveys that may be **copied and redistributed**:
+
+| Terms | Included |
+| --- | --- |
+| Public domain, or a license that allows sharing, such as Creative Commons | Yes |
+| The owner states that no permission is needed to reproduce or distribute it | Yes |
+| Non-commercial use only | Yes, with `CommercialUse.prohibited` |
+| Free, but you must register or ask first | No |
+| No terms found | No, ask the owner |
+
+## How the terms were checked
+
+The terms were checked in December 2026. The result is a reading of the terms, not legal advice.
+
+| Checked by | Surveys |
+| --- | --- |
+| Reading the terms on the form, in the manual or on the owner's site | WHO-5, SWLS, PHQ-9, PHQ-4, GAD-7, AUDIT, IPAQ-SF, PEG, NASA-TLX |
+| A library or registry record, or an excerpt in search results, because the page could not be opened | HRQOL-4, DASS-21, K6, RSES, BFI-10 |
+| Other publications that describe the terms | SUS |
+
+Before you rely on the terms in the second and third rows, open the page of the owner yourself. Three surveys need extra care:
+
+- **DASS-21:** another source says that the authors ask not to offer it for self-testing on public websites.
+- **BFI-10:** the sources disagree. The DOI registry lists the 2013 article as CC BY 4.0. The authors' working paper from 2012 has the same questionnaire, but may not be redistributed. The library relies on the article, whose page could not be opened. Ask GESIS, the Leibniz Institute for the Social Sciences, to confirm the terms.
+- **SUS:** the wording was compared with one secondary source, not with the original chapter.
+
+## Surveys that are not included
+
+| Survey | Reason |
+| --- | --- |
+| Karolinska Sleepiness Scale (KSS) | Needs the written consent of the author |
+| Epworth Sleepiness Scale (ESS) | Needs a license from Mapi Research Trust |
+| EQ-5D-5L | Needs registration with EuroQol, which does not allow others to reproduce it |
+| Fatigue Assessment Scale (FAS) | Free in clinics, but the terms for research and sharing are unclear |
+| Perceived Stress Scale (PSS-10) | Needs permission as part of a larger work |
+| General Self-Efficacy Scale (GSE) | The owner controls its distribution |
+| UEQ-S | Free to use, but the site reserves the right to distribute it |
+| Stanford Sleepiness Scale, PADLS | No terms found |
+| I-PANAS-SF | Not checked yet |
+
+If your study has permission for one of these surveys, add it to your own app. It then works the same way as the surveys in the library. See [Custom surveys](/docs/flutter-plugins/surveys-library/custom-surveys).

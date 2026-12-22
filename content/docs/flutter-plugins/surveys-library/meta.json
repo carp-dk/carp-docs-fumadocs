@@ -1,0 +1,7 @@
+{
+  "title": "Surveys Library",
+  "description": "carp_surveys_library_package",
+  "icon": "Library",
+  "root": true,
+  "pages": ["index", "installation", "quickstart", "---Concepts---", "surveys", "scores", "---Guides---", "localization", "study-protocols", "study-translations", "custom-surveys", "media", "---Advanced---", "contributing", "---Reference---", "licensing", "references", "migration", "changelog", "---Links---", "[pub.dev](https://pub.dev/packages/carp_surveys_library_package)", "[API reference](https://pub.dev/documentation/carp_surveys_library_package/latest/)", "[GitHub](https://github.com/carp-dk/carp-surveys-library-package)"]
+}

@@ -1,0 +1,63 @@
+---
+title: Migrate copied surveys
+description: Replace the survey classes that a CARP study copied from another study with the library.
+icon: Upload
+---
+
+Many CARP studies have their own copy of the same `Survey` class and surveys. The library replaces these copies.
+
+<Callout type="warning" title="Not during data collection">
+
+Do not switch while a study is collecting data. The task and step identifiers are different, so new results do not match the earlier ones.
+
+</Callout>
+
+## Replace the surveys
+
+<Steps>
+<Step title="Delete the copied survey class">
+
+If your app keeps a class named `Survey`, import the library with a prefix, or hide your own class.
+
+</Step>
+<Step title="Use the surveys from CarpSurveys">
+
+The names are almost the same:
+
+| Copied class | Library |
+| --- | --- |
+| `surveys.who5.survey` | `CarpSurveys.who5.createTask()` |
+| `title`, `description` | The same names, with translation keys as values |
+| `minutesToComplete`, `expire` | The same |
+
+</Step>
+<Step title="Load the texts">
+
+Add `SurveyLocalizationLoader` to the app, and add the texts to the files that the study uploads. See [Study translations](/docs/flutter-plugins/surveys-library/study-translations).
+
+</Step>
+<Step title="Delete the old texts">
+
+Remove the old survey texts from the translation files of the study. Some have the same key as in the library, such as `survey.who5.title`, and win over the new text.
+
+</Step>
+</Steps>
+
+## Combine with earlier data
+
+The step identifiers are different: `who5_1` replaces `survey.who5.question.1`. The answer values are the same as in most earlier studies, with these exceptions:
+
+| Survey | Difference |
+| --- | --- |
+| BFI-10 | Answers are 1 to 5, as published. Some studies used 0 to 4, so add 1 to their values. |
+| Demographics, smoking, value 3 | The value means "less than once a day". One study used it for "1-5 cigarettes per day". |
+| Demographics, smoking, values 4 to 6 | The same study may use other ranges, so compare the texts. |
+| Daily symptoms and cardiovascular event | The values are the same, but the two surveys shared their identifiers. Use the step identifiers to tell them apart. |
+
+Also compare the wording. At least one study used its own Danish translation of WHO-5 instead of the official one, which can affect the scores.
+
+## Surveys that are not in the library
+
+Earlier studies also use KSS, ESS, EQ-5D-5L, FAS, I-PANAS-SF and PADLS, which the library does not include. For the reasons, see [Surveys that are not included](/docs/flutter-plugins/surveys-library/licensing#surveys-that-are-not-included). Keep them in the study as [custom surveys](/docs/flutter-plugins/surveys-library/custom-surveys).
+
+Informed consent, onboarding and cognitive tests are not surveys. For cognitive tests, see [Cognition Package](/docs/flutter-plugins/cognition-package).

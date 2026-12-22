@@ -1,0 +1,124 @@
+---
+title: Adding a survey
+description: Add a questionnaire to the library, from checking its terms of use to testing its scores.
+---
+
+A survey in the library consists of a Dart class, one translation file per language and its metadata. Adding one takes six steps:
+
+<Steps>
+<Step title="Check the terms of use">
+
+Find the terms on the website or in the publication of the owner. They must allow sharing the questionnaire in an open-source app. For how to decide, and for surveys that were already left out, see [Licensing](/docs/flutter-plugins/surveys-library/licensing).
+
+If the terms are not clear, ask the owner and keep the answer. If they do not allow sharing, add the survey to your own app instead. See [Custom surveys](/docs/flutter-plugins/surveys-library/custom-surveys).
+
+</Step>
+<Step title="Choose an id and a category">
+
+- **Id:** short, lowercase and with underscores, such as `phq15`. The id becomes part of the collected data, so it must never change.
+- **Category:** decides the folder of the survey. See [Choosing categories](/docs/flutter-plugins/surveys-library/contributing/choosing-categories).
+
+</Step>
+<Step title="Write the texts">
+
+Create `assets/lang/<category>/<id>/en.json` with the exact wording of the published form. Every key starts with `survey.<id>.`; see [Translation file format](/docs/flutter-plugins/surveys-library/contributing/adding-a-translation#translation-file-format).
+
+Add the folder to `assets` in `pubspec.yaml`, because Flutter does not include subfolders by itself.
+
+</Step>
+<Step title="Write the survey">
+
+Create `lib/src/surveys/<category>/<id>_survey.dart`:
+
+```dart
+/// The Example Scale (EX-2).
+///
+/// Two statements about examples, giving a score from 0 to 6.
+final class Ex2Survey extends Survey {
+  /// Creates the survey.
+  const Ex2Survey();
+
+  static const _items = ['1', '2'];
+
+  @override
+  SurveyMetadata get metadata => const SurveyMetadata(
+    id: 'ex2',
+    name: 'Example Scale (EX-2)',
+    category: SurveyCategory.wellbeing,
+    minutesToComplete: 1,
+    expire: Duration(days: 1),
+    recallPeriod: Duration(days: 7),
+    license: SurveyLicense(
+      name: 'Public domain',
+      attribution: 'Jane Doe',
+      commercialUse: CommercialUse.allowed,
+      url: 'https://example.org/terms',
+    ),
+    references: [
+      SurveyReference('Doe J. The Example Scale. 2020.', doi: '10.1000/1'),
+    ],
+    adaptations: ['One statement per page.'],
+  );
+
+  @override
+  SurveyScorer get scorer => const ScaleScorer([
+    Scale.total(_items, bands: [
+      ScoreBand('low', min: 0),
+      ScoreBand('high', min: 4),
+    ]),
+  ]);
+
+  @override
+  RPOrderedTask createTask() => steps.task([
+    for (final item in _items) steps.singleChoice(item, [0, 1, 2, 3]),
+  ]);
+}
+```
+
+`steps` creates the questions with the right identifiers and texts; see [Step builder methods](#step-builder-methods).
+
+</Step>
+<Step title="Add it to the lists">
+
+- Export it in `lib/src/surveys/surveys.dart`.
+- Add it to `CarpSurveys`, as a constant and in `all`.
+- Add it to the table in `README.md` and to the changelog. See [Write the changelog](/docs/flutter-plugins/surveys-library/contributing/releasing#write-the-changelog).
+- Add it to [Surveys](/docs/flutter-plugins/surveys-library/surveys) and [References](/docs/flutter-plugins/surveys-library/references) on this site, in the [CARP Docs](https://github.com/carp-dk/carp-docs-fumadocs) repository.
+
+</Step>
+<Step title="Test it">
+
+The tests check the ids, texts, translations, jumps and JSON of every survey in `CarpSurveys.all`. Add only a scoring example to `test/surveys/scoring_test.dart`. Work out its scores **by hand** from the published rules, not by running the code.
+
+Update the generated pages, then run the tests:
+
+```bash
+flutter test --update-goldens test/doc
+flutter test
+```
+
+Then fill in the survey in the [example app](https://github.com/carp-dk/carp-surveys-library-package/tree/main/example), and ask a colleague to compare it with the published form.
+
+</Step>
+</Steps>
+
+## Step builder methods
+
+`steps` is a `SurveyStepBuilder` with these methods:
+
+| Method | Creates |
+| --- | --- |
+| `singleChoice()`, `multipleChoice()` | A question with a list of answers. Use the values of the published form. |
+| `question()` | A question with any other answer format, such as a number, a text or a slider. |
+| `imageChoice()` | A question with pictures as answers. |
+| `explanation()` | A page between two questions, with a text and an image, a video or a sound. |
+| `task()` | The whole survey, with an introduction and a closing page. |
+| `branchingTask()` | The same, for a survey where some answers skip questions. |
+
+## Rules for questions
+
+- **Sliders:** do not use a slider if 0 is a likely answer. `research_package` stores the answer only when the slider moves. Use a list, as `peg` does, or show a hint, as `nasa_tlx` does.
+- **Shared questions:** if an item makes no sense on its own, repeat the question below it with `footnote: 'introduction'`, as `phq9` does.
+- **Scores:** implement `SurveyScorer` when the scores are more than sums and means, as `ipaq_sf` does.
+- **Safety:** set `safetyNotice` when an answer can mean that a participant is in danger.
+- **Media:** images, video and sound need a few more steps. See [Images, video and sound](/docs/flutter-plugins/surveys-library/media).

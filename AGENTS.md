@@ -65,6 +65,7 @@ samples included, use American spelling.
 | Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
 | Cognition Package | `content/docs/flutter-plugins/cognition-package` | `cognition_package` |
+| Surveys Library | `content/docs/flutter-plugins/surveys-library` | `carp_surveys_library_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
 | Context Sampling | `content/docs/sampling-packages/context` | `carp_context_package` |
@@ -668,6 +669,16 @@ These rules apply to the sections in `sampling-packages/` except Apple Watch Sen
 - `research_package` is a standalone Flutter package: the pages say "participant" for the person who answers,
   and use CAMS terms only on pages that connect it to CAMS.
 
+### Surveys Library
+
+- The questionnaires are described in the code of `carp_surveys_library_package`, which generates a page per
+  survey in its `doc/surveys/` folder and `SURVEY_LICENSES.md`. Link those files for the details of one survey.
+- The tables on Surveys and the list on References repeat that information. Update them when a survey, a
+  language or a category is added to the package.
+- Write a survey's name as its owner does ("WHO-5", "PHQ-9") and its id in backticks (`who5`). The pages say
+  "participant" for the person who answers, and use CAMS terms only on Study protocols and Study translations.
+- State the terms of use of a questionnaire only as the package does. Do not soften or extend them.
+
 ### Backend API
 
 - The section documents the CARP Web Services (CAWS) REST API. Its endpoint pages are generated, not
@@ -1003,6 +1014,7 @@ navbar's Introduction entry differ; list such differences instead of changing th
 | Movesense Plus | `BluetoothConnected` |
 | Research Package | `Assignment` |
 | Cognition Package | `Psychology` |
+| Surveys Library | `Library` |
 | Tutorials | `School` |
 | Context Sampling | `Location` |
 | Survey Sampling | `Quiz` |
@@ -1038,7 +1050,7 @@ gyroscope and other motion data), `TouchApp` (taps and buttons), `HowToReg` (inf
 `Database`, `Dataset`, `Delete`, `Description`, `DirectionsWalk`, `Download`, `Ecg`, `EcgHeart`, `Edit`,
 `EditNote`, `Error`, `Extension`, `ExternalLink`, `FactCheck`, `Fence`, `FileText`, `FitnessTracker`,
 `Folder`, `Forum`, `GraphicEq`, `Group`, `Hash`, `Headphones`, `Heart`, `Help`, `History`, `HowToReg`, `Hub`,
-`Info`, `Insights`, `Iphone`, `Key`, `Layers`, `Lightbulb`, `Link`, `Location`, `Lock`, `Mail`, `Menu`,
+`Info`, `Insights`, `Iphone`, `Key`, `Layers`, `Library`, `Lightbulb`, `Link`, `Location`, `Lock`, `Mail`, `Menu`,
 `MessageCircle`, `Mic`, `Monitor`, `MonitorHeart`, `Monitoring`, `Moon`, `Motion`, `MyLocation`,
 `Notifications`, `Nutrition`, `Package`, `Palette`, `PartlyCloudyDay`, `Play`, `Psychology`, `Quiz`, `Radar`,
 `RefreshCw`, `Rocket`, `Route`, `Run`, `Schedule`, `School`, `Science`, `Search`, `Sensors`, `Server`,

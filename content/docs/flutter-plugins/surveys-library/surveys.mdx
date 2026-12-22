@@ -1,0 +1,139 @@
+---
+title: Surveys
+description: The 20 surveys in the library, their languages and categories, and how to find them in code.
+icon: Quiz
+---
+
+A **survey** is a constant of `CarpSurveys`, such as `CarpSurveys.who5`. It creates the task to show, calculates the scores and holds the metadata of one questionnaire.
+
+## Surveys by category
+
+Each name links to the survey's page in the repository. It lists the scales, the source of every translation, the differences from the published form and the terms of use. For the meaning of a draft, see [Translation status](/docs/flutter-plugins/surveys-library/localization#translation-status).
+
+### Well-being and quality of life
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [WHO-5 Well-Being Index](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/who5.md) | `who5` | 1 min | Yes | `en`, `da`, `de`, `es`, `fr` |
+| [Satisfaction With Life Scale (SWLS)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/swls.md) | `swls` | 1 min | Yes | `en`, `da` |
+| [CDC Healthy Days Core Module (HRQOL-4)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/hrqol4.md) | `hrqol4` | 2 min | Yes | `en` |
+
+### Mental health
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Patient Health Questionnaire-9 (PHQ-9)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/phq9.md) | `phq9` | 3 min | Yes | `en`, `da`, `de`, `es`, `fr` |
+| [Patient Health Questionnaire-4 (PHQ-4)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/phq4.md) | `phq4` | 1 min | Yes | `en`, `da`, `es`, `fr` |
+| [Generalized Anxiety Disorder-7 (GAD-7)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/gad7.md) | `gad7` | 2 min | Yes | `en`, `da`, `es`, `fr` |
+| [Depression Anxiety Stress Scales (DASS-21)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/dass21.md) | `dass21` | 5 min | Yes | `en` |
+| [Kessler Psychological Distress Scale (K6)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/k6.md) | `k6` | 2 min | Yes | `en` |
+
+### Personality and self-image
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Big Five Inventory-10 (BFI-10)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/bfi10.md) | `bfi10` | 2 min | Yes | `en`, `da`, `de`, `es` |
+| [Rosenberg Self-Esteem Scale (RSES)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/rses.md) | `rses` | 2 min | Yes | `en` |
+
+### Sleep
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Daily sleep](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/daily_sleep.md) | `daily_sleep` | 1 min | No | `en`, `da`, `de`, `es` |
+
+### Stress
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Daily stress](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/daily_stress.md) | `daily_stress` | 1 min | No | `en`, `da`, `de`, `es` |
+
+### Lifestyle and health behavior
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Alcohol Use Disorders Identification Test (AUDIT)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/audit.md) | `audit` | 3 min | Yes | `en` |
+| [International Physical Activity Questionnaire, short form (IPAQ-SF)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/ipaq_sf.md) | `ipaq_sf` | 4 min | Yes | `en` |
+
+### Physical health and symptoms
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [PEG Scale of Pain Intensity and Interference](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/peg.md) | `peg` | 1 min | Yes | `en` |
+| [Daily symptoms](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/daily_symptoms.md) | `daily_symptoms` | 1 min | No | `en`, `da` (draft) |
+| [Cardiovascular event](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/cvd_event.md) | `cvd_event` | 2 min | No | `en`, `da` (draft) |
+
+### Usability and workload
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [System Usability Scale (SUS)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/sus.md) | `sus` | 2 min | Yes | `en` |
+| [NASA Task Load Index (NASA-TLX)](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/nasa_tlx.md) | `nasa_tlx` | 2 min | Yes | `en` |
+
+### Background information
+
+| Survey | Id | Time | Scores | Languages |
+| --- | --- | --- | --- | --- |
+| [Demographics](https://github.com/carp-dk/carp-surveys-library-package/blob/main/doc/surveys/demographics.md) | `demographics` | 1 min | No | `en`, `da` |
+
+## Before you use a survey
+
+- **Terms of use:** check that they allow your use. See [Licensing](/docs/flutter-plugins/surveys-library/licensing).
+- **Alarming answers:** PHQ-9 asks about thoughts of self-harm. The app stores the answer but does **not** alert anyone, so the study needs a plan for who sees it and how soon. `survey.metadata.safetyNotice` says what a survey needs.
+- **Language status:** only `official` translations were published by the owner of the instrument.
+- **Scores:** they are meant for researchers and are not a diagnosis. See [Results and scores](/docs/flutter-plugins/surveys-library/scores).
+
+## Categories
+
+A survey can be relevant to several topics, but its files can be in only one folder. Every survey therefore has one **home category**, which decides its folder, and any number of **shared categories**.
+
+| Category | Folder | Topics |
+| --- | --- | --- |
+| `wellbeing` | `wellbeing/` | Well-being, life satisfaction and quality of life |
+| `mentalHealth` | `mental_health/` | Depression, anxiety and psychological distress |
+| `personality` | `personality/` | Stable traits, and how people see themselves |
+| `sleep` | `sleep/` | Sleep quality and duration |
+| `stress` | `stress/` | Perceived stress |
+| `lifestyle` | `lifestyle/` | Physical activity, alcohol, smoking and food |
+| `physicalHealth` | `physical_health/` | Pain, bodily symptoms and medical events |
+| `usability` | `usability/` | Usability of a system and workload of a task |
+| `background` | `background/` | Background information about the participant |
+
+For example, DASS-21 measures depression, anxiety and stress. Its home category is `mentalHealth`, and it shares `stress`.
+
+## Search the catalog
+
+`CarpSurveys.catalog` finds surveys by category, language or id:
+
+```dart
+CarpSurveys.catalog.inCategory(SurveyCategory.mentalHealth);
+CarpSurveys.catalog.availableIn('da');
+CarpSurveys.catalog.byId('phq9');
+```
+
+`inCategory()` returns the surveys that have the category as their home first, then the surveys that share it. To leave out the shared ones, set `includeShared` to `false`:
+
+```dart
+CarpSurveys.catalog.inCategory(SurveyCategory.stress);
+// daily_stress, dass21, k6
+
+CarpSurveys.catalog.inCategory(SurveyCategory.stress, includeShared: false);
+// daily_stress
+```
+
+## Metadata
+
+`survey.metadata` describes a survey, for example for a list of surveys in your app:
+
+| Property | Description |
+| --- | --- |
+| `name` | The English name of the instrument. |
+| `category`, `sharedCategories` | The home category and the shared categories. |
+| `translations` | The languages, each with its status and source. |
+| `license` | The terms of use, the credit to give and whether commercial use is allowed. |
+| `references` | The publications. The first one is the source to cite. |
+| `adaptations` | How the survey differs from the published form. |
+| `minutesToComplete` | How long the survey typically takes. |
+| `expire` | A suggestion for how long the survey stays available. |
+| `recallPeriod` | The period that the questions ask about, or `null`. |
+| `safetyNotice` | What a study needs before it uses the survey, or `null`. |
+| `media` | The images, videos and sounds of the survey. |

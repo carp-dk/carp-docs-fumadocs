@@ -1,0 +1,39 @@
+---
+title: Choosing categories
+description: Pick the home category and the shared categories of a survey, or add a new category.
+---
+
+Every survey has one home category, which decides its folder, and any number of shared categories. For the categories and how to search them, see [Categories](/docs/flutter-plugins/surveys-library/surveys#categories).
+
+## Pick the categories of a survey
+
+1. For the home category, ask what the survey measures. Use the topic of its main score, not the study that you need it for.
+2. For a shared category, ask whether a person who browses it wants to find the survey. Add the category if the survey has a scale or a question about it.
+
+Most surveys need no more than two shared categories.
+
+DASS-21 measures depression, anxiety and stress. Its home category is mental health, and it shares stress:
+
+```dart
+category: SurveyCategory.mentalHealth,
+sharedCategories: {SurveyCategory.stress},
+```
+
+Its code is in `lib/src/surveys/mental_health/`, and its texts are in `assets/lang/mental_health/dass21/`.
+
+## Move a survey to another category
+
+The home category can change without breaking an app or a study, because the ids and the data stay the same:
+
+1. Move the Dart file and the folder with the translations.
+2. Change the category in the metadata and the folder in `pubspec.yaml`.
+
+## Add a category
+
+Add a category only when a new survey does not fit any existing one. Prefer a category that more surveys can join later.
+
+1. Add a value to `SurveyCategory` in [`survey_category.dart`](https://github.com/carp-dk/carp-surveys-library-package/blob/main/lib/src/model/survey_category.dart).
+2. Create the folders `lib/src/surveys/<category_id>/` and `assets/lang/<category_id>/`.
+3. Add it to the table in `README.md` and to the table in [Categories](/docs/flutter-plugins/surveys-library/surveys#categories) on this site.
+
+The tests check that every survey and its translations are in the folder of the home category.

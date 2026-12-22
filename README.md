@@ -34,6 +34,7 @@ Pages are MDX files in `content/docs`, ordered by each folder's `meta.json`.
 | Health | `content/docs/flutter-plugins/health`, versioned: `v14/` (latest) and `v13/` | `health` |
 | Research Package | `content/docs/flutter-plugins/research-package` | `research_package` |
 | Cognition Package | `content/docs/flutter-plugins/cognition-package` | `cognition_package` |
+| Surveys Library | `content/docs/flutter-plugins/surveys-library` | `carp_surveys_library_package` |
 | Debug Toolkit | `content/docs/flutter-plugins/debug-toolkit` | `carp_debug_flutter` |
 | Movesense Plus | `content/docs/flutter-plugins/movesense-plus` | `movesense_plus` |
 | Context Sampling | `content/docs/sampling-packages/context` | `carp_context_package` |

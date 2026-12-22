@@ -1,0 +1,117 @@
+---
+title: Quickstart
+description: Show the WHO-5 survey in English and Danish, and print its score when the participant finishes.
+icon: Bolt
+---
+
+Build a Flutter app that shows the WHO-5 survey and prints the participant's score.
+
+## Prerequisites
+
+- A Flutter app with the packages from [Installation](/docs/flutter-plugins/surveys-library/installation). The example needs no translation files.
+
+## Complete example
+
+Replace the contents of `lib/main.dart` with:
+
+```dart title="lib/main.dart"
+import 'package:carp_surveys_library_package/carp_surveys_library_package.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:research_package/research_package.dart';
+
+void main() => runApp(const SurveyApp());
+
+// 1. Load the texts of the surveys
+final texts = RPLocalizationsDelegate(
+  loaders: const [SurveyLocalizationLoader()], // [!code highlight]
+);
+
+class SurveyApp extends StatelessWidget {
+  const SurveyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    supportedLocales: const [Locale('en'), Locale('da')],
+    localizationsDelegates: [texts, ...GlobalMaterialLocalizations.delegates],
+    home: const HomePage(),
+  );
+}
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: FilledButton(
+        onPressed: () => _showSurvey(context, CarpSurveys.who5),
+        child: const Text('Start survey'),
+      ),
+    ),
+  );
+
+  void _showSurvey(BuildContext context, Survey survey) {
+    // 2. Create a new task for every run
+    final task = survey.createTask(); // [!code highlight]
+
+    // 3. Show the task on a new route
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RPUITask(
+          task: task,
+          onSubmit: (RPTaskResult result) {
+            // 4. Calculate the score
+            final score = survey.score(result); // [!code highlight]
+            print('Total: ${score?.total}, band: ${score?.band}');
+          },
+        ),
+      ),
+    );
+  }
+}
+```
+
+## How it works
+
+| Stage | What it does |
+| --- | --- |
+| **1. Texts** | `SurveyLocalizationLoader` loads the texts of all surveys in the language of the app. A survey without that language shows its English texts. |
+| **2. Task** | `createTask()` returns an `RPOrderedTask`. Every call returns a new one, so a second run starts without the answers of the first. |
+| **3. Route** | [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html) shows the introduction, one question per page and a closing page. |
+| **4. Score** | `score()` reads the answers from the result. `total` is the WHO-5 score from 0 to 100, and `band` names the published range it is in. |
+
+## Run the app
+
+Run the app with `flutter run`, tap **Start survey** and answer the five questions. After **DONE** on the last page, the survey closes and the console shows the score:
+
+```text
+Total: 88, band: adequate
+```
+
+On a phone set to Danish, the same app shows the official Danish translation. To show another survey, replace `CarpSurveys.who5`, for example with `CarpSurveys.gad7`.
+
+## Next steps
+
+<Cards>
+<Card title="Surveys" href="/docs/flutter-plugins/surveys-library/surveys" icon="Quiz">
+
+The 20 surveys, their languages and their categories.
+
+</Card>
+<Card title="Results and scores" href="/docs/flutter-plugins/surveys-library/scores" icon="Dataset">
+
+How answers are stored and turned into scores.
+
+</Card>
+<Card title="Localization" href="/docs/flutter-plugins/surveys-library/localization" icon="Translate">
+
+Combine the texts of the library with those of your app.
+
+</Card>
+<Card title="Study protocols" href="/docs/flutter-plugins/surveys-library/study-protocols" icon="Checklist">
+
+Schedule a survey of the library in a CAMS study.
+
+</Card>
+</Cards>

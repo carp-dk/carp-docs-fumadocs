@@ -1,0 +1,120 @@
+---
+title: CARP Surveys Library
+description: 20 pre-made surveys for Flutter research apps, with translations, scores and references.
+icon: Library
+---
+
+`carp_surveys_library_package` is a library of common and widely used surveys for Flutter research apps, with translations, scores and references. Each survey creates a task of [`research_package`](/docs/flutter-plugins/research-package), so you show it like a survey you build yourself.
+
+The package is part of CARP and works in any Flutter app. In a [CARP Mobile Sensing](/docs/mobile-sensing) (CAMS) study, `carp_survey_package` runs the surveys as app tasks. See [Study protocols](/docs/flutter-plugins/surveys-library/study-protocols).
+
+<Chips>
+<Chip href="https://pub.dev/packages/carp_surveys_library_package" icon="Package" tone="primary">pub.dev</Chip>
+<Chip href="https://pub.dev/documentation/carp_surveys_library_package/latest/" icon="Description" tone="tertiary">API reference</Chip>
+<Chip href="https://github.com/carp-dk/carp-surveys-library-package" icon="Code" tone="success">GitHub</Chip>
+</Chips>
+
+<Callout type="warning" title="Check the terms of use">
+
+The code is under the MIT license, but each questionnaire has its own terms, see [Licensing](/docs/flutter-plugins/surveys-library/licensing).
+
+</Callout>
+
+## Features
+
+<Cards>
+<Card title="20 surveys" icon="Quiz">
+
+Surveys in nine categories, from well-being and mental health to sleep, pain and usability.
+
+</Card>
+<Card title="Published wording" icon="FactCheck">
+
+The questions and answer values follow the published form, and each survey lists where it differs.
+
+</Card>
+<Card title="Scores" icon="Insights">
+
+15 surveys calculate their scores, with the published ranges such as mild or severe where they exist.
+
+</Card>
+<Card title="Translations" icon="Translate">
+
+Each translation states whether it is official. The texts of your app or study come first.
+
+</Card>
+<Card title="Sources" icon="FileText">
+
+Every survey names its references, its terms of use and the credit to give.
+
+</Card>
+<Card title="Your own surveys" icon="Extension">
+
+Surveys in your app can use the same steps, translations, scores and media as the library.
+
+</Card>
+</Cards>
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Dart SDK | 3.12 or later |
+| Flutter | 3.44 or later |
+| `research_package` | 2.4.0 or later, up to 4.x |
+| Android | API level 24 (Android 7.0) or later, the minimum of `research_package` 4.x |
+| iOS | 15.0 or later, the minimum of `research_package` 4.x |
+
+## How it works
+
+```mermaid
+flowchart LR
+    Survey["<b>Survey</b><br/>such as<br/>CarpSurveys.who5"] -->|"createTask()"| UI["<b>RPUITask</b><br/>one screen per step,<br/>in the app's language"]
+    UI -->|onSubmit| Score["<b>Score</b><br/>survey.score(result)"]
+```
+
+The flow has three stages:
+
+1. `createTask()` returns an `RPOrderedTask` with an introduction, the questions and a closing page. Its texts are translation keys.
+2. [`RPUITask`](https://pub.dev/documentation/research_package/latest/ui/RPUITask-class.html) shows the task. `SurveyLocalizationLoader` gives it the texts of your app and of the library.
+3. `onSubmit` receives the result, and `score()` calculates the scores from it.
+
+A page that shows WHO-5 and prints its score:
+
+```dart
+const survey = CarpSurveys.who5;
+
+RPUITask(
+  task: survey.createTask(),
+  onSubmit: (result) {
+    final score = survey.score(result);
+    print(score?.total); // 0 to 100
+    print(score?.band); // poor or adequate
+  },
+);
+```
+
+## Next steps
+
+<Cards>
+<Card title="Installation" href="/docs/flutter-plugins/surveys-library/installation" icon="Download">
+
+Add the package and load the texts of the surveys.
+
+</Card>
+<Card title="Quickstart" href="/docs/flutter-plugins/surveys-library/quickstart" icon="Bolt">
+
+Show the WHO-5 survey and print its score.
+
+</Card>
+<Card title="Surveys" href="/docs/flutter-plugins/surveys-library/surveys" icon="Quiz">
+
+The 20 surveys, their languages and their categories.
+
+</Card>
+<Card title="Study protocols" href="/docs/flutter-plugins/surveys-library/study-protocols" icon="Checklist">
+
+Schedule a survey of the library in a CAMS study.
+
+</Card>
+</Cards>
